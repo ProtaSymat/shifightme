@@ -1,0 +1,75 @@
+.logo {
+  position: relative;
+  display: block;
+  width: min(560px, 92vw);
+  margin: 0 auto;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.logo-shake {
+  position: relative;
+  display: block;
+}
+.logo-img {
+  display: block;
+  width: 100%;
+  user-select: none;
+}
+
+@keyframes logo-shake {
+  0% { transform: translate(0, 0) rotate(0); }
+  20% { transform: translate(-8px, 4px) rotate(-2deg); }
+  40% { transform: translate(7px, -5px) rotate(1.5deg); }
+  60% { transform: translate(-4px, 3px) rotate(-1deg); }
+  80% { transform: translate(2px, -1px) rotate(0.5deg); }
+  100% { transform: translate(0, 0) rotate(0); }
+}
+.logo-fight .logo-shake,
+.logo-flash ~ .logo-shake {
+  animation: logo-shake 0.4s steps(1, end);
+}
+
+@keyframes flash {
+  0% { opacity: 1; }
+  30% { opacity: 0.85; }
+  55% { opacity: 0.35; }
+  80% { opacity: 0.1; }
+  100% { opacity: 0; }
+}
+.logo-flash {
+  position: fixed;
+  inset: 0;
+  background: #fff;
+  pointer-events: none;
+  z-index: 10;
+  animation: flash 0.5s steps(1, end) forwards;
+}
+
+@keyframes slap {
+  0% { transform: translate(-50%, -50%) scale(2.4) rotate(-14deg); opacity: 0; }
+  20% { transform: translate(-50%, -50%) scale(0.85) rotate(-6deg); opacity: 1; }
+  45% { transform: translate(-50%, -50%) scale(1.08) rotate(-9deg); }
+  70% { transform: translate(-50%, -50%) scale(0.97) rotate(-7deg); }
+  100% { transform: translate(-50%, -50%) scale(1) rotate(-8deg); opacity: 1; }
+}
+.fight-sticker {
+  position: absolute;
+  left: 52%;
+  top: 54%;
+  width: 38%;
+  aspect-ratio: 320 / 130;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  animation: slap 0.45s steps(1, end) both;
+}
+.fight-sticker svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fight-sticker .burst {
+  transform: scale(1.12, 1.25) rotate(6deg);
+}

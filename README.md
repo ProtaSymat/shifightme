@@ -1,0 +1,86 @@
+# Shifightme
+
+Pierre-feuille-ciseaux en ligne, à deux, avec un système de rooms.
+Le premier à gagner **2 manches** de chifoumi remporte le **bonus** : on passe alors à un combat de plateforme façon Smash Bros (Phaser), où chaque joueur incarne l’élément qu’il a joué à la dernière manche. Le but : éjecter l’autre de l’arène. Le gagnant du chifoumi a **une ult en plus**.
+
+## Direction artistique
+
+Style **cahier d’écolier en stop motion** :
+
+- **Accueil** sur une page à grands carreaux (Seyès). Le logo CHIFOUMI arrive image par image, puis un flash colle l’autocollant **FIGHT** sur « FOU » (clic sur le logo pour rejouer).
+- **Salles** en salle de classe : tableau vert à la craie, frise de l’alphabet, pupitres.
+- **Chifoumi** : des mains en pixel art secouent « CHI… FOU… MI ! » puis se déplient en stop motion pour former le signe.
+- **Combat** : feuille Seyès perforée en fond, plateformes en crayons ou stylos tirés au hasard (même tirage chez les deux joueurs grâce à une graine envoyée par le serveur), personnages dessinés.
+- L’effet stop motion vient du « boil » : les contours alternent entre trois versions légèrement différentes, environ 8 fois par seconde.
+
+Tous les dessins (mains, persos, crayons, stylos, papier) sont générés en code dans `client/src/art/`, sauf le logo (`client/src/assets/logo-chifoumi.png`). Polices embarquées : Chewy, Patrick Hand, Cabin Sketch (`@fontsource`).
+
+## Lancer en local
+
+```bash
+npm install
+npm run dev
+```
+
+- client (Vite) : http://localhost:5180
+- serveur (Socket.IO) : port 3101 (Vite redirige `/socket.io` vers lui)
+
+### Tester seul : le bot d’entraînement
+
+En dev, la salle d’attente propose **« Jouer contre un bot (test) »**. Le bot rejoint la room comme un vrai joueur (même serveur, mêmes messages) : il choisit au hasard au chifoumi, puis en combat il te poursuit, attaque, se rattrape au bord et utilise son ult quand tu as beaucoup de dégâts. Il demande la revanche tout seul.
+
+On peut aussi l’envoyer dans une room existante : `npm run bot -- CODE`. Le bouton est désactivé en production.
+
+Pour jouer à deux sur le même PC, ouvre deux fenêtres côte à côte (pas deux onglets : un onglet caché se fige). La session est gardée par onglet.
+
+Production : `npm run build` puis `npm start` (le serveur sert aussi le client sur le port 3101, ou `PORT`).
+
+Autres scripts : `npm test` (règles et rooms côté serveur), `npm run typecheck`.
+
+## Déroulé d’un match
+
+1. Un joueur crée une room et partage le code (ou le lien `?room=CODE`).
+2. **Chifoumi** : chacun choisit en secret ; le serveur révèle les deux choix une fois les deux reçus. Les égalités ne comptent pas.
+3. Premier à 2 manches gagnées → **combat**. Éléments = ceux de la dernière manche.
+4. **Combat** : 3 vies chacun ; les dégâts (%) augmentent l’éjection. Chaque joueur a 1 ult, le gagnant du chifoumi en a 2.
+5. Fin : bouton revanche (les deux doivent accepter).
+
+### Contrôles
+
+| Action | Touches |
+| --- | --- |
+| Se déplacer | ← → ou Q/A, D |
+| Sauter / double saut | ↑, Z/W ou Espace |
+| Descendre d’une plateforme, chute rapide | ↓ ou S |
+| Attaque | J |
+| Ult | K |
+
+### Éléments
+
+| | Style | Ult |
+| --- | --- | --- |
+| Pierre | lourde, dure à éjecter | **Séisme** : plonge vers le sol, onde de choc autour |
+| Feuille | légère, flotte, triple saut | **Tornade** : projectile qui traverse l’arène |
+| Ciseaux | rapides | **Coupe-vent** : ruée horizontale qui tranche |
+
+Les réglages (vitesses, poids, puissance des coups, ults) sont dans `shared/fighters.ts` ; les règles du match (manches, vies, ults) dans `shared/rules.ts`.
+
+## Architecture
+
+```
+shared/    règles, arène, stats des combattants et contrat des messages Socket.IO
+server/    Node + Express + Socket.IO
+  room.ts    logique d’une room (machine à états, sans réseau, testée)
+  index.ts   rooms, connexions, relais du combat
+  bot.ts     bot d’entraînement (client Socket.IO avec une physique simplifiée)
+client/    Vite + React + TypeScript
+  src/net/       connexion socket et hook useRoom
+  src/screens/   écrans React (accueil, chifoumi, intro, fin) + montage du jeu
+  src/game/      combat Phaser (scène, combattants, arène, effets, HUD)
+  src/art/       dessins générés en code (mains pixel art, persos, crayons, papier)
+  src/components/ logo animé, tableau, pupitres, main pixel, filtres stop motion
+```
+
+- **Chifoumi : le serveur arbitre.** Les choix ne sont jamais envoyés aux clients avant la révélation.
+- **Combat : chaque client simule son propre personnage** et envoie sa position environ 30 fois par seconde ; l’adversaire est affiché lissé. Celui qui frappe détecte le contact et envoie le coup, celui qui est touché applique l’éjection. Le serveur garde le compte des vies et des ults (une ult n’est lancée qu’après son accord) et borne les valeurs des coups.
+- **Reconnexion** : un jeton par onglet permet de revenir dans la room après un rechargement ou une coupure (30 s de délai, sinon la place est libérée).
