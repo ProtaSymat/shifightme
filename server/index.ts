@@ -21,9 +21,18 @@ type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<stri
 
 const app = express()
 const httpServer = createServer(app)
-const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(httpServer)
+// CLIENT_ORIGIN : URL(s) du client autorisée(s), séparées par des virgules (ex. https://shifightme.vercel.app)
+const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN ?? '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean)
+const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(httpServer, {
+  cors: CLIENT_ORIGINS.length > 0 ? { origin: CLIENT_ORIGINS } : undefined,
+})
 
 const clientDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist/client')
+app.get('/health', (_req, res) => res.send('ok'))
+
 if (IS_PROD && existsSync(clientDist)) {
   app.use(express.static(clientDist))
   app.get('/{*path}', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')))
