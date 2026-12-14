@@ -2,85 +2,123 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNo
 import { resetTouchInput, touchInput, type TouchButton } from '../game/touchInput'
 import './TouchControls.css'
 
-const TRAVEL = 42
+const TRAVEL = 40
 
 export function TouchControls({ ultsLeft }: { ultsLeft: number }) {
   const zoneRef = useRef<HTMLDivElement>(null)
   const baseRef = useRef<HTMLDivElement>(null)
   const knobRef = useRef<HTMLDivElement>(null)
-  const stick = useRef<{ id: number; ox: number; oy: number } | null>(null)
 
   useEffect(() => {
     resetTouchInput()
     document.body.classList.add('touch-fight')
+    const zone = zoneRef.current!
+    const base = baseRef.current!
+    const knob = knobRef.current!
+    let stick: { id: number | string; ox: number; oy: number } | null = null
+
+    const show = (fx: number, fy: number) => {
+      const s = stick!
+      const rect = zone.getBoundingClientRect()
+      const margin = TRAVEL + 12
+      const bx = Math.min(rect.width - margin, Math.max(margin, s.ox - rect.left))
+      const by = Math.min(rect.height - margin, Math.max(margin, s.oy - rect.top))
+      base.style.left = `${bx}px`
+      base.style.top = `${by}px`
+      base.classList.add('active')
+      knob.style.transform = `translate(${fx - s.ox}px, ${fy - s.oy}px)`
+    }
+
+    const move = (id: number | string, x: number, y: number) => {
+      if (!stick || stick.id !== id) return
+      let dx = x - stick.ox
+      let dy = y - stick.oy
+      const len = Math.hypot(dx, dy)
+      if (len > TRAVEL) {
+        stick.ox += (dx / len) * (len - TRAVEL)
+        stick.oy += (dy / len) * (len - TRAVEL)
+        dx = x - stick.ox
+        dy = y - stick.oy
+      }
+      touchInput.x = dx / TRAVEL
+      touchInput.y = dy / TRAVEL
+      show(x, y)
+    }
+
+    const start = (id: number | string, x: number, y: number) => {
+      stick = { id, ox: x, oy: y }
+      touchInput.x = 0
+      touchInput.y = 0
+      show(x, y)
+    }
+
+    const end = (id?: number | string) => {
+      if (!stick || (id !== undefined && stick.id !== id)) return
+      stick = null
+      touchInput.x = 0
+      touchInput.y = 0
+      knob.style.transform = ''
+      base.style.left = ''
+      base.style.top = ''
+      base.classList.remove('active')
+    }
+
+    const onTouchStart = (e: TouchEvent) => {
+      e.preventDefault()
+      const t = e.changedTouches[0]
+      if (t) start(t.identifier, t.clientX, t.clientY)
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      e.preventDefault()
+      for (const t of Array.from(e.changedTouches)) move(t.identifier, t.clientX, t.clientY)
+    }
+    const onTouchEnd = (e: TouchEvent) => {
+      for (const t of Array.from(e.changedTouches)) end(t.identifier)
+      if (e.touches.length === 0) end()
+    }
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      zone.setPointerCapture(e.pointerId)
+      start('mouse', e.clientX, e.clientY)
+    }
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') move('mouse', e.clientX, e.clientY)
+    }
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') end('mouse')
+    }
+    const onHidden = () => end()
+
+    zone.addEventListener('touchstart', onTouchStart, { passive: false })
+    zone.addEventListener('touchmove', onTouchMove, { passive: false })
+    zone.addEventListener('touchend', onTouchEnd)
+    zone.addEventListener('touchcancel', onTouchEnd)
+    zone.addEventListener('pointerdown', onPointerDown)
+    zone.addEventListener('pointermove', onPointerMove)
+    zone.addEventListener('pointerup', onPointerUp)
+    zone.addEventListener('pointercancel', onPointerUp)
+    window.addEventListener('blur', onHidden)
+    document.addEventListener('visibilitychange', onHidden)
     return () => {
+      zone.removeEventListener('touchstart', onTouchStart)
+      zone.removeEventListener('touchmove', onTouchMove)
+      zone.removeEventListener('touchend', onTouchEnd)
+      zone.removeEventListener('touchcancel', onTouchEnd)
+      zone.removeEventListener('pointerdown', onPointerDown)
+      zone.removeEventListener('pointermove', onPointerMove)
+      zone.removeEventListener('pointerup', onPointerUp)
+      zone.removeEventListener('pointercancel', onPointerUp)
+      window.removeEventListener('blur', onHidden)
+      document.removeEventListener('visibilitychange', onHidden)
       resetTouchInput()
       document.body.classList.remove('touch-fight')
     }
   }, [])
 
-  const moveKnob = (dx: number, dy: number) => {
-    knobRef.current!.style.transform = `translate(${dx}px, ${dy}px)`
-  }
-
-  const placeBase = (x: number | null, y: number | null) => {
-    const base = baseRef.current!
-    if (x === null || y === null) {
-      base.style.left = ''
-      base.style.top = ''
-      base.classList.remove('active')
-      return
-    }
-    const zone = zoneRef.current!.getBoundingClientRect()
-    base.style.left = `${x - zone.left}px`
-    base.style.top = `${y - zone.top}px`
-    base.classList.add('active')
-  }
-
-  const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (stick.current) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    const ox = Math.max(TRAVEL + 18, e.clientX)
-    const oy = Math.min(window.innerHeight - TRAVEL - 18, Math.max(TRAVEL + 18, e.clientY))
-    stick.current = { id: e.pointerId, ox, oy }
-    placeBase(ox, oy)
-    onMove(e)
-  }
-
-  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const s = stick.current
-    if (!s || s.id !== e.pointerId) return
-    let dx = e.clientX - s.ox
-    let dy = e.clientY - s.oy
-    const len = Math.hypot(dx, dy)
-    if (len > TRAVEL) {
-      dx = (dx / len) * TRAVEL
-      dy = (dy / len) * TRAVEL
-    }
-    touchInput.x = dx / TRAVEL
-    touchInput.y = dy / TRAVEL
-    moveKnob(dx, dy)
-  }
-
-  const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (stick.current?.id !== e.pointerId) return
-    stick.current = null
-    touchInput.x = 0
-    touchInput.y = 0
-    moveKnob(0, 0)
-    placeBase(null, null)
-  }
-
   return (
     <div className="touch-controls" onContextMenu={(e) => e.preventDefault()}>
-      <div
-        ref={zoneRef}
-        className="stick-zone"
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-      >
+      <div ref={zoneRef} className="stick-zone">
         <div ref={baseRef} className="stick-base">
           <div ref={knobRef} className="stick-knob" />
         </div>
@@ -127,6 +165,7 @@ function PadButton({ name, label, className, children }: { name: TouchButton; la
       }}
       onPointerUp={release}
       onPointerCancel={release}
+      onLostPointerCapture={release}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         {children}
@@ -152,6 +191,7 @@ function ShieldButton() {
       }}
       onPointerUp={up}
       onPointerCancel={up}
+      onLostPointerCapture={up}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="9" />
