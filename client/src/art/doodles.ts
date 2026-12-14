@@ -11,9 +11,6 @@ import {
   type Point,
 } from './sketch'
 
-export const BOIL_FRAMES = 3
-export const BOIL_INTERVAL_MS = 125
-
 export const PAPER = '#fdfbf4'
 
 export const FIGHTER_COLORS: Record<Element, string> = {
@@ -24,13 +21,13 @@ export const FIGHTER_COLORS: Record<Element, string> = {
 
 export const FIGHTER_MARGIN = 10
 
-export function drawFighter(element: Element, width: number, height: number, frame: number, scale = 2) {
+export function drawFighter(element: Element, width: number, height: number, scale = 2) {
   const m = FIGHTER_MARGIN
   const canvas = makeCanvas((width + m * 2) * scale, (height + m * 2) * scale)
   const ctx = canvas.getContext('2d')!
   ctx.scale(scale, scale)
   ctx.translate(m, m)
-  const rng = createRng(1000 + frame * 97)
+  const rng = createRng(1000)
   if (element === 'pierre') drawRock(ctx, width, height, rng)
   if (element === 'feuille') drawSheet(ctx, width, height, rng)
   if (element === 'ciseaux') drawScissors(ctx, width, height, rng)
@@ -196,7 +193,7 @@ export function rollPlatformDecor(seed: number, count: number): PlatformDecor[] 
 
 export const PLATFORM_MARGIN = 6
 
-export function drawPlatform(decor: PlatformDecor, width: number, height: number, frame: number) {
+export function drawPlatform(decor: PlatformDecor, width: number, height: number) {
   const m = PLATFORM_MARGIN
   const canvas = makeCanvas(width + m * 2, height + m * 2)
   const ctx = canvas.getContext('2d')!
@@ -205,7 +202,7 @@ export function drawPlatform(decor: PlatformDecor, width: number, height: number
     ctx.translate(width, 0)
     ctx.scale(-1, 1)
   }
-  const rng = createRng(5000 + frame * 131)
+  const rng = createRng(5000)
   if (decor.kind === 'crayon') drawPencil(ctx, width, height, decor.color, rng)
   else drawPen(ctx, width, height, decor.color, rng)
   return canvas
@@ -378,4 +375,85 @@ function drawDoodleHeart(ctx: CanvasRenderingContext2D, rng: Rng, x: number, y: 
     return [x + 16 * Math.sin(t) ** 3 * 1.1, y - (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 1.1]
   })
   sketchShape(ctx, pts, rng, { stroke: '#666', width: 2 })
+}
+
+export function drawArenaBackdrop(width: number, height: number, horizon: number) {
+  const canvas = drawSeyesPage(width, height, { margin: 150 })
+  const ctx = canvas.getContext('2d')!
+  const rng = createRng(77)
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+
+  const sun: Point = [width * 0.8, height * 0.2]
+  ctx.globalAlpha = 0.5
+  sketchShape(ctx, ellipsePoints(sun[0], sun[1], 70, 70, 18), rng, { fill: '#ffe9a8', stroke: '#e0a800', width: 4, amp: 2 })
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2
+    sketchLine(ctx, [
+      [sun[0] + Math.cos(a) * 92, sun[1] + Math.sin(a) * 92],
+      [sun[0] + Math.cos(a) * 128, sun[1] + Math.sin(a) * 128],
+    ], rng, '#e0a800', 4, 1.5)
+  }
+
+  for (const [cx, cy, s] of [
+    [width * 0.22, height * 0.16, 1.2],
+    [width * 0.5, height * 0.1, 0.9],
+    [width * 0.62, height * 0.3, 0.7],
+  ]) {
+    const puffs: [number, number, number][] = [
+      [-60, 10, 40],
+      [-20, -14, 52],
+      [34, -4, 46],
+      [74, 14, 34],
+    ]
+    for (const [dx, dy, r] of puffs) {
+      sketchShape(ctx, ellipsePoints(cx + dx * s, cy + dy * s, r * s, r * s * 0.8, 14), rng, {
+        fill: '#ffffff',
+        stroke: '#7da2d8',
+        width: 3,
+        amp: 1.5,
+      })
+    }
+  }
+
+  ctx.globalAlpha = 0.42
+  const ridge = (base: number, peaks: [number, number][], fill: string, stroke: string) => {
+    const pts: Point[] = [[0, height], [0, base]]
+    for (const [x, y] of peaks) pts.push([x * width, y])
+    pts.push([width, base], [width, height])
+    sketchShape(ctx, pts, rng, { fill, stroke, width: 4, amp: 3 })
+  }
+  ridge(horizon - 60, [
+    [0.08, horizon - 260],
+    [0.2, horizon - 120],
+    [0.34, horizon - 380],
+    [0.5, horizon - 170],
+    [0.66, horizon - 330],
+    [0.8, horizon - 140],
+    [0.93, horizon - 300],
+  ], '#d9e4f5', '#6f8fc8')
+  ridge(horizon + 40, [
+    [0.12, horizon - 60],
+    [0.3, horizon + 10],
+    [0.44, horizon - 120],
+    [0.6, horizon],
+    [0.76, horizon - 90],
+    [0.9, horizon - 10],
+  ], '#d8efd2', '#6aa86a')
+  ctx.globalAlpha = 0.5
+  for (const [x, y] of [
+    [0.34, horizon - 380],
+    [0.66, horizon - 330],
+    [0.93, horizon - 300],
+  ]) {
+    sketchShape(ctx, [
+      [x * width - 40, y + 44],
+      [x * width, y],
+      [x * width + 42, y + 46],
+      [x * width + 14, y + 36],
+      [x * width - 6, y + 50],
+    ], rng, { fill: '#ffffff', stroke: '#6f8fc8', width: 3, amp: 1.5 })
+  }
+  ctx.globalAlpha = 1
+  return canvas
 }

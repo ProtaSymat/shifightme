@@ -1,0 +1,242 @@
+.touch-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stick-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 46%;
+  height: 78%;
+  pointer-events: auto;
+  touch-action: none;
+}
+.stick-base {
+  position: absolute;
+  left: calc(24px + env(safe-area-inset-left) + 52px);
+  top: calc(100% - 24px - env(safe-area-inset-bottom) - 52px);
+  width: 104px;
+  height: 104px;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  border: 3px solid rgba(43, 43, 43, 0.55);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.12));
+  opacity: 0.55;
+  transition: opacity 160ms ease;
+}
+.stick-base::before {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  border: 2px dashed rgba(43, 43, 43, 0.25);
+  border-radius: 50%;
+}
+.stick-base.active {
+  opacity: 0.9;
+  transition: none;
+}
+.stick-knob {
+  width: 46px;
+  height: 46px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #e7e2d4);
+  box-shadow: 1px 3px 0 rgba(0, 0, 0, 0.25);
+  will-change: transform;
+}
+
+.touch-buttons {
+  position: absolute;
+  right: env(safe-area-inset-right);
+  bottom: env(safe-area-inset-bottom);
+  width: 230px;
+  height: 200px;
+}
+.pad-btn {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: rgba(253, 251, 244, 0.72);
+  color: var(--ink);
+  box-shadow: 1px 3px 0 rgba(0, 0, 0, 0.28);
+  pointer-events: auto;
+  touch-action: none;
+  transition:
+    transform 70ms ease,
+    background-color 70ms ease;
+}
+.pad-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+.pad-btn span {
+  font-family: 'Patrick Hand', cursive;
+  font-size: 9.5px;
+  line-height: 1;
+  margin-top: 1px;
+}
+.pad-btn.down {
+  transform: scale(0.9);
+  background: rgba(255, 255, 255, 0.95);
+}
+
+.btn-attack {
+  right: 18px;
+  bottom: 22px;
+  width: 64px;
+  height: 64px;
+  background: rgba(255, 213, 79, 0.85);
+}
+.btn-attack svg {
+  width: 28px;
+  height: 28px;
+}
+.btn-attack span {
+  font-size: 11px;
+}
+.btn-attack.down {
+  background: #ffd54f;
+}
+.btn-jump {
+  right: 100px;
+  bottom: 18px;
+  width: 54px;
+  height: 54px;
+}
+.btn-jump svg {
+  width: 24px;
+  height: 24px;
+}
+.btn-shield {
+  right: 84px;
+  bottom: 86px;
+  color: #1e4fb0;
+}
+.btn-shield svg {
+  fill: rgba(47, 111, 224, 0.35);
+  stroke: currentColor;
+  stroke-width: 2.2;
+}
+.btn-shield .shine {
+  fill: none;
+  stroke: #ffffff;
+  stroke-linecap: round;
+}
+.btn-grab {
+  right: 26px;
+  bottom: 104px;
+}
+.btn-ult {
+  right: 146px;
+  bottom: 110px;
+  background: rgba(43, 43, 43, 0.78);
+  color: #ffd54f;
+  border-color: #ffd54f;
+}
+.btn-ult .ult-count {
+  fill: var(--ink);
+  font-family: Chewy, cursive;
+  font-size: 9px;
+  text-anchor: middle;
+}
+.btn-ult.spent {
+  opacity: 0.35;
+}
+
+@media (max-height: 360px) {
+  .touch-buttons {
+    transform: scale(0.88);
+    transform-origin: bottom right;
+  }
+  .stick-base {
+    width: 92px;
+    height: 92px;
+  }
+}
+
+.touch-fight .sound-toggle {
+  top: calc(8px + env(safe-area-inset-top));
+  bottom: auto;
+  left: calc(8px + env(safe-area-inset-left));
+  width: 36px;
+  height: 36px;
+  border-width: 2px;
+}
+
+.rotate-hint {
+  display: none;
+}
+@media (orientation: portrait) and (max-width: 599px) {
+  .rotate-hint {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    padding: 24px;
+    background: rgba(31, 36, 64, 0.88);
+    color: #ffffff;
+    text-align: center;
+    font-family: Chewy, cursive;
+    font-size: 1.7rem;
+    letter-spacing: 0.02em;
+  }
+  .rotate-hint small {
+    font-family: 'Patrick Hand', cursive;
+    font-size: 1.05rem;
+    opacity: 0.85;
+  }
+  .rotate-phone {
+    width: 64px;
+    height: 104px;
+    border: 4px solid #ffffff;
+    border-radius: 12px;
+    position: relative;
+    animation: rotate-phone 2.2s ease-in-out infinite;
+  }
+  .rotate-phone::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    width: 14px;
+    height: 4px;
+    translate: -50% 0;
+    border-radius: 2px;
+    background: #ffffff;
+  }
+}
+@keyframes rotate-phone {
+  0%,
+  20% {
+    rotate: 0deg;
+  }
+  55%,
+  85% {
+    rotate: -90deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}

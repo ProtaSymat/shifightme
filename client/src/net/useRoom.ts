@@ -81,11 +81,15 @@ export function useRoom() {
     socket.emit('rps:choose', { element }, (res) => setError(res.ok ? null : res.error))
   }, [])
 
+  const fightReady = useCallback(() => {
+    socket.emit('fight:ready', (res) => setError(res.ok ? null : res.error))
+  }, [])
+
   const rematch = useCallback(() => socket.emit('match:rematch'), [])
 
   const addBot = useCallback(() => {
     socket.emit('room:add-bot', (res) => setError(res.ok ? null : res.error))
   }, [])
 
-  return { state, slot, connected, error, create, join, leave, choose, rematch, addBot }
+  return { state, slot, connected, error, create, join, leave, choose, fightReady, rematch, addBot }
 }

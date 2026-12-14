@@ -29,7 +29,7 @@ export function Chalkboard({ children, className = '' }: { children: ReactNode; 
 export function SchoolDesk({ label, children, empty = false }: { label: string; children?: ReactNode; empty?: boolean }) {
   return (
     <div style={{ position: 'relative', width: 240, textAlign: 'center' }}>
-      <svg viewBox="0 0 240 150" width="240" height="150" className="boil" aria-hidden>
+      <svg viewBox="0 0 240 150" width="240" height="150" aria-hidden>
         <path d="M70 40 h100 v34 h-100z" fill="#4f7ac7" stroke="#2b2b2b" strokeWidth="3" opacity={empty ? 0.55 : 1} />
         <path d="M18 70 L222 70 L206 98 L34 98 Z" fill="#c88f55" stroke="#2b2b2b" strokeWidth="3" strokeLinejoin="round" />
         <path d="M34 98 h172 v12 h-172z" fill="#a86d3c" stroke="#2b2b2b" strokeWidth="3" />

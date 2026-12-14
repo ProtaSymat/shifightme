@@ -1,23 +1,38 @@
 import * as Phaser from 'phaser'
-import { WORLD } from '../../../shared/arena'
 import { FightScene, type FightSceneOptions } from './FightScene'
 import { GRAVITY } from '../../../shared/fighters'
+import { HudScene } from './HudScene'
+import { VIEW } from './view'
+import { IS_TOUCH } from '../device'
 
 export function createFightGame(parent: HTMLElement, options: FightSceneOptions): Phaser.Game {
+  if (IS_TOUCH) {
+    const long = Math.max(window.innerWidth, window.innerHeight)
+    const short = Math.min(window.innerWidth, window.innerHeight)
+    const aspect = long / short
+    VIEW.width = Math.round(Math.min(1720, Math.max(1280, 720 * aspect)))
+    VIEW.height = Math.round(Math.min(960, Math.max(720, 1280 / aspect)))
+  }
   return new Phaser.Game({
     type: Phaser.CANVAS,
     parent,
     backgroundColor: '#e8e2d0',
+    audio: { noAudio: true },
+    render: { antialias: true, powerPreference: 'high-performance', transparent: false },
+    fps: { smoothStep: true },
+    disableContextMenu: true,
+    input: { mouse: !IS_TOUCH, touch: false, gamepad: false },
+    banner: false,
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: WORLD.width,
-      height: WORLD.height,
+      width: VIEW.width,
+      height: VIEW.height,
     },
     physics: {
       default: 'arcade',
       arcade: { gravity: { x: 0, y: GRAVITY }, debug: false },
     },
-    scene: new FightScene(options),
+    scene: [new FightScene(options), new HudScene()],
   })
 }

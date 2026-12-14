@@ -5,7 +5,9 @@ import { FightIntro } from './room/FightIntro'
 import { Over } from './room/Over'
 import { Rps } from './room/Rps'
 import { Waiting } from './room/Waiting'
-import { FightView } from './FightView'
+import { FightView, loadFightGame } from './FightView'
+import { leaveLandscape } from '../device'
+import { useEffect } from 'react'
 import './screens.css'
 
 interface Props {
@@ -14,6 +16,7 @@ interface Props {
   connected: boolean
   error: string | null
   onChoose: (element: Element) => void
+  onFightReady: () => void
   onRematch: () => void
   onLeave: () => void
   onAddBot: () => void
@@ -24,7 +27,17 @@ export interface Players {
   opponent: PublicPlayer
 }
 
-export function RoomScreen({ state, mySlot, connected, error, onChoose, onRematch, onLeave, onAddBot }: Props) {
+export function RoomScreen({ state, mySlot, connected, error, onChoose, onFightReady, onRematch, onLeave, onAddBot }: Props) {
+  const preload = state.phase === 'rps' || state.phase === 'rps-reveal' || state.phase === 'fight-intro'
+  useEffect(() => {
+    if (preload) void loadFightGame()
+  }, [preload])
+
+  const fighting = state.phase === 'fight' || state.phase === 'fight-intro'
+  useEffect(() => {
+    if (!fighting) leaveLandscape()
+  }, [fighting])
+
   const me = state.players.find((p) => p.slot === mySlot)
   const opponent = state.players.find((p) => p.slot === otherSlot(mySlot))
   const opponentGone = opponent && !opponent.connected
@@ -33,12 +46,39 @@ export function RoomScreen({ state, mySlot, connected, error, onChoose, onRematc
     return (
       <div className="fight">
         {opponentGone && <div className="sticky pink fight-banner">Connexion de l’adversaire perdue…</div>}
-        <FightView initialState={state} mySlot={mySlot} />
+        <FightView initialState={state} mySlot={mySlot} ultsLeft={state.fight.ultsLeft[mySlot]} />
       </div>
     )
   }
 
   const players = me && opponent ? { me, opponent } : null
+
+  const fullscreen =
+    state.phase === 'rps' || state.phase === 'rps-reveal' || state.phase === 'fight-intro' || state.phase === 'over'
+  if (fullscreen && players) {
+    return (
+      <>
+        {state.phase === 'over' ? (
+          <Over state={state} players={players} onRematch={onRematch} onLeave={onLeave} />
+        ) : state.phase === 'fight-intro' ? (
+          <FightIntro state={state} players={players} onReady={onFightReady} />
+        ) : (
+          <Rps state={state} players={players} onChoose={onChoose} />
+        )}
+        <header className="rps-room-header">
+          <span className="rps-room-code">Salle {state.code}</span>
+          <button className="btn btn-small" onClick={onLeave}>
+            Sortir
+          </button>
+        </header>
+        {!connected && <div className="sticky pink rps-room-banner">Connexion perdue, on se reconnecte…</div>}
+        {opponentGone && (
+          <div className="sticky pink rps-room-banner">Connexion perdue avec {opponent.name}, on attend son retour…</div>
+        )}
+        {error && <p className="error rps-room-banner">{error}</p>}
+      </>
+    )
+  }
 
   return (
     <Classroom>
@@ -56,13 +96,6 @@ export function RoomScreen({ state, mySlot, connected, error, onChoose, onRematc
         )}
 
         {state.phase === 'waiting' && me && <Waiting code={state.code} me={me} onAddBot={onAddBot} />}
-        {(state.phase === 'rps' || state.phase === 'rps-reveal') && players && (
-          <Rps state={state} players={players} onChoose={onChoose} />
-        )}
-        {state.phase === 'fight-intro' && players && <FightIntro state={state} players={players} />}
-        {state.phase === 'over' && players && (
-          <Over state={state} players={players} onRematch={onRematch} onLeave={onLeave} />
-        )}
 
         {error && <p className="error">{error}</p>}
       </main>

@@ -61,6 +61,16 @@ input {
     linear-gradient(rgba(150, 175, 225, 0.35) 1px, transparent 1px) 0 0 / 100% 8px,
     var(--paper);
 }
+@media (max-width: 720px) {
+  .notebook {
+    background:
+      linear-gradient(90deg, transparent 27px, rgba(229, 80, 80, 0.75) 27px, rgba(229, 80, 80, 0.75) 29px, transparent 29px),
+      linear-gradient(rgba(110, 140, 210, 0.5) 1.5px, transparent 1.5px) 0 0 / 100% 32px,
+      linear-gradient(90deg, rgba(110, 140, 210, 0.3) 1px, transparent 1px) 29px 0 / 32px 100%,
+      linear-gradient(rgba(150, 175, 225, 0.35) 1px, transparent 1px) 0 0 / 100% 8px,
+      var(--paper);
+  }
+}
 
 .classroom {
   min-height: 100vh;
@@ -72,67 +82,26 @@ input {
     var(--wall);
 }
 
-@keyframes boil {
-  0% {
-    filter: url(#boil-1);
-  }
-  33% {
-    filter: url(#boil-2);
-  }
-  66% {
-    filter: url(#boil-3);
-  }
-}
-.boil {
-  animation: boil 0.375s steps(1, end) infinite;
-}
-
-@keyframes jitter {
-  0% {
-    transform: rotate(var(--tilt, 0deg)) translate(0, 0);
-  }
-  25% {
-    transform: rotate(calc(var(--tilt, 0deg) + 0.8deg)) translate(1px, -1px);
-  }
-  50% {
-    transform: rotate(calc(var(--tilt, 0deg) - 0.5deg)) translate(-1px, 0);
-  }
-  75% {
-    transform: rotate(calc(var(--tilt, 0deg) + 0.3deg)) translate(0, 1px);
-  }
-}
-.jitter {
-  animation: jitter 0.5s steps(1, end) infinite;
-}
-
 @keyframes pop-in {
-  0% {
-    transform: scale(0.3) rotate(var(--tilt, 0deg));
+  from {
+    transform: scale(0.6) rotate(var(--tilt, 0deg));
     opacity: 0;
   }
-  25% {
-    transform: scale(1.15) rotate(var(--tilt, 0deg));
-    opacity: 1;
-  }
-  50% {
-    transform: scale(0.93) rotate(var(--tilt, 0deg));
-  }
-  75% {
-    transform: scale(1.04) rotate(var(--tilt, 0deg));
-  }
-  100% {
+  to {
     transform: scale(1) rotate(var(--tilt, 0deg));
     opacity: 1;
   }
 }
 .pop-in {
-  animation: pop-in 0.44s steps(1, end) both;
+  animation: pop-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .boil,
-  .jitter {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -150,9 +119,13 @@ input {
   color: var(--ink);
   transform: rotate(var(--tilt));
   cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    translate 0.1s ease,
+    box-shadow 0.1s ease;
 }
 .btn:hover:not(:disabled) {
-  animation: jitter 0.5s steps(1, end) infinite;
+  transform: rotate(calc(var(--tilt) * -1)) scale(1.04);
 }
 .btn:active:not(:disabled) {
   box-shadow: 0 0 0 var(--ink);
@@ -371,4 +344,14 @@ input {
   left: 50%;
   translate: -50% 0;
   z-index: 1;
+}
+
+.touch body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch button,
+.touch a,
+.touch input {
+  touch-action: manipulation;
 }

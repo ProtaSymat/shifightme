@@ -14,6 +14,7 @@ export interface PublicPlayer {
   connected: boolean
   rpsWins: number
   hasChosen: boolean
+  fightReady: boolean
   wantsRematch: boolean
 }
 
@@ -29,6 +30,13 @@ export interface FightState {
   ultsLeft: [number, number]
   bonusSlot: Slot
   decorSeed: number
+  medkit: Medkit | null
+}
+
+export interface Medkit {
+  id: number
+  x: number
+  y: number
 }
 
 export interface RoomState {
@@ -42,6 +50,23 @@ export interface RoomState {
   winner: Slot | null
 }
 
+export type FighterAction =
+  | 'idle'
+  | 'attack'
+  | 'attackUp'
+  | 'attackDown'
+  | 'ult'
+  | 'hitstun'
+  | 'invincible'
+  | 'dead'
+  | 'shield'
+  | 'dizzy'
+  | 'grab'
+  | 'hold'
+  | 'pummel'
+  | 'throw'
+  | 'grabbed'
+
 export interface FighterSnapshot {
   x: number
   y: number
@@ -49,14 +74,24 @@ export interface FighterSnapshot {
   vy: number
   facing: 1 | -1
   damage: number
-  action: 'idle' | 'attack' | 'ult' | 'hitstun' | 'invincible' | 'dead'
+  action: FighterAction
+  grounded: boolean
+  shield: number
+  grip: number
 }
+
+export type HitKind = 'hit' | 'ult' | 'pummel' | 'throw'
 
 export interface HitEvent {
   damage: number
   dirX: number
   dirY: number
   power: number
+  kind: HitKind
+}
+
+export interface GrabEvent {
+  type: 'grab' | 'release'
 }
 
 export type Ack<T = object> = (res: ({ ok: true } & T) | { ok: false; error: string }) => void
@@ -73,10 +108,13 @@ export interface ClientToServerEvents {
   'room:leave': () => void
   'room:add-bot': (ack: Ack) => void
   'rps:choose': (payload: { element: Element }, ack: Ack) => void
+  'fight:ready': (ack: Ack) => void
   'fight:snapshot': (snapshot: FighterSnapshot) => void
   'fight:hit': (hit: HitEvent) => void
+  'fight:grab': (event: GrabEvent) => void
   'fight:ult': (ack: Ack) => void
   'fight:ko': () => void
+  'fight:medkit': (payload: { id: number }, ack: Ack) => void
   'match:rematch': () => void
 }
 
@@ -84,5 +122,7 @@ export interface ServerToClientEvents {
   'room:state': (state: RoomState) => void
   'fight:snapshot': (snapshot: FighterSnapshot) => void
   'fight:hit': (hit: HitEvent) => void
+  'fight:grab': (event: GrabEvent) => void
   'fight:ult': (payload: { slot: Slot }) => void
+  'fight:healed': (payload: { slot: Slot; amount: number }) => void
 }

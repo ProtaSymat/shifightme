@@ -1,0 +1,320 @@
+import * as Phaser from 'phaser'
+import type { FightState, PublicPlayer } from '../../../shared/protocol'
+import type { Element, Slot } from '../../../shared/rules'
+import { drawRigPortrait } from '../art/fighterRig'
+import { INK } from './effects'
+import { SIDE_COLOR, SIDE_CSS } from './FighterView'
+import { VIEW } from './view'
+import { IS_TOUCH } from '../device'
+
+const PANEL_W = 340
+const PANEL_H = 118
+const CHEWY = 'Chewy, cursive'
+const HAND = '"Patrick Hand", cursive'
+
+interface Panel {
+  root: Phaser.GameObjects.Container
+  baseX: number
+  number: Phaser.GameObjects.Text
+  pct: Phaser.GameObjects.Text
+  stocks: Phaser.GameObjects.Text
+  stars: Phaser.GameObjects.Text[]
+  ultEmpty: Phaser.GameObjects.Text
+  damage: number
+  stockCount: number
+  ults: number
+  shakeUntil: number
+}
+
+export interface Indicator {
+  x: number
+  y: number
+  visible: boolean
+}
+
+const PANEL_TOUCH_SCALE = 0.8
+
+export class HudScene extends Phaser.Scene {
+  private panels: Panel[] = []
+  private indicators: Phaser.GameObjects.Container[] = []
+  private hint!: Phaser.GameObjects.Text
+  private built = false
+
+  constructor() {
+    super({ key: 'hud', active: true })
+  }
+
+  create() {
+    if (IS_TOUCH) {
+      ;(this.scene.get('fight') as Phaser.Scene).events.emit('hud-ready', this)
+      return
+    }
+    this.hint = this.add
+      .text(
+        VIEW.width / 2,
+        12,
+        '← → bouger · ↑/Espace sauter · ↓ descendre · J coup (↑J haut, ↓J bas) · K ult · L bouclier · U attraper (puis ← → ↑ ↓ lancer, J frapper)',
+        { fontFamily: HAND, fontSize: '17px', color: '#1f3f9a', backgroundColor: 'rgba(253,251,244,0.85)', padding: { x: 10, y: 3 } },
+      )
+      .setOrigin(0.5, 0)
+      .setDepth(20)
+    this.tweens.add({ targets: this.hint, alpha: 0.4, delay: 9000, duration: 1200 })
+    ;(this.scene.get('fight') as Phaser.Scene).events.emit('hud-ready', this)
+  }
+
+  build(players: PublicPlayer[], fight: FightState, mySlot: Slot) {
+    if (this.built) return
+    this.built = true
+    const order: Slot[] = [mySlot, mySlot === 0 ? 1 : 0]
+    order.forEach((slot, i) => {
+      const mine = slot === mySlot
+      const k = IS_TOUCH ? PANEL_TOUCH_SCALE : 1
+      const x = VIEW.width / 2 + (i === 0 ? -PANEL_W * k - 30 * k : 30 * k)
+      const y = VIEW.height - (PANEL_H + 14) * k
+      const player = players.find((p) => p.slot === slot)
+      this.panels[slot] = this.buildPanel(x, y, fight.elements[slot], player?.name ?? '?', mine, slot === fight.bonusSlot)
+      this.indicators[slot] = this.buildIndicator(fight.elements[slot], mine)
+    })
+  }
+
+  private buildPanel(x: number, y: number, element: Element, name: string, mine: boolean, bonus: boolean): Panel {
+    const color = mine ? SIDE_COLOR.me : SIDE_COLOR.them
+    const root = this.add.container(x, y).setDepth(20)
+    const g = this.add.graphics()
+    g.fillStyle(0x000000, 0.18).fillRoundedRect(5, 7, PANEL_W, PANEL_H, 18)
+    g.fillStyle(0xfffdf5, 1).fillRoundedRect(0, 0, PANEL_W, PANEL_H, 18)
+    g.fillStyle(color, 1).fillRoundedRect(0, 0, 112, PANEL_H, { tl: 18, bl: 18, tr: 0, br: 0 })
+    g.lineStyle(4, INK, 1).strokeRoundedRect(0, 0, PANEL_W, PANEL_H, 18)
+    g.lineStyle(3, INK, 1).lineBetween(112, 0, 112, PANEL_H)
+
+    const key = `portrait-${element}`
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, drawRigPortrait(element, 192))
+    const disc = this.add.graphics()
+    disc.fillStyle(0xffffff, 0.9).fillCircle(56, 60, 44)
+    disc.lineStyle(3, INK, 1).strokeCircle(56, 60, 44)
+    const portrait = this.add.image(56, 58, key).setDisplaySize(96, 96)
+
+    const label = this.add
+      .text(124, 6, name.length > 11 ? `${name.slice(0, 10)}…` : name, {
+        fontFamily: HAND,
+        fontSize: '22px',
+        color: mine ? SIDE_CSS.me : SIDE_CSS.them,
+      })
+      .setOrigin(0, 0)
+    const pct = this.add
+      .text(PANEL_W - 14, PANEL_H - 2, '%', { fontFamily: CHEWY, fontSize: '40px', color: '#ffffff', stroke: INK_CSS, strokeThickness: 8 })
+      .setOrigin(1, 1)
+    const number = this.add
+      .text(pct.x - pct.width + 2, PANEL_H + 12, '0', {
+        fontFamily: CHEWY,
+        fontSize: '84px',
+        color: '#ffffff',
+        stroke: INK_CSS,
+        strokeThickness: 10,
+      })
+      .setOrigin(1, 1)
+    const stocks = this.add
+      .text(PANEL_W - 14, 8, '', { fontFamily: CHEWY, fontSize: '22px', color: '#e53935', stroke: INK_CSS, strokeThickness: 4 })
+      .setOrigin(1, 0)
+    const items: Phaser.GameObjects.GameObject[] = [g, disc, portrait, label, stocks, pct, number]
+
+    const badge = this.add.graphics()
+    badge.fillStyle(INK, 1).fillRoundedRect(8, -50, 196, 46, 14)
+    badge.lineStyle(3, 0xffd23f, 1).strokeRoundedRect(8, -50, 196, 46, 14)
+    const ultLabel = this.add
+      .text(22, -27, 'ULT', { fontFamily: CHEWY, fontSize: '26px', color: '#ffd23f' })
+      .setOrigin(0, 0.5)
+    const stars = [0, 1, 2].map((i) =>
+      this.add
+        .text(94 + i * 38, -27, '★', { fontFamily: CHEWY, fontSize: '38px', color: '#ffd23f', stroke: '#8a5a00', strokeThickness: 3 })
+        .setOrigin(0.5),
+    )
+    const ultEmpty = this.add
+      .text(76, -27, 'épuisé', { fontFamily: HAND, fontSize: '20px', color: '#9e9e9e' })
+      .setOrigin(0, 0.5)
+      .setVisible(false)
+    items.push(badge, ultLabel, ...stars, ultEmpty)
+    if (mine && !IS_TOUCH) {
+      items.push(
+        this.add
+          .text(196, -27, 'K', { fontFamily: CHEWY, fontSize: '18px', color: INK_CSS, backgroundColor: '#fffdf5', padding: { x: 6, y: 1 } })
+          .setOrigin(1, 0.5),
+      )
+    }
+    if (bonus) {
+      const ribbon = this.add.graphics()
+      ribbon.fillStyle(0xffca28, 1).fillRoundedRect(PANEL_W - 108, -30, 100, 26, 7)
+      ribbon.lineStyle(3, INK, 1).strokeRoundedRect(PANEL_W - 108, -30, 100, 26, 7)
+      items.push(ribbon, this.add.text(PANEL_W - 58, -17, 'Bon point', { fontFamily: CHEWY, fontSize: '16px', color: INK_CSS }).setOrigin(0.5))
+    }
+    root.add(items)
+    root.setRotation(mine ? -0.012 : 0.012)
+    if (IS_TOUCH) root.setScale(PANEL_TOUCH_SCALE)
+    stars.forEach((star, i) =>
+      this.tweens.add({ targets: star, scale: 1.14, duration: 520, yoyo: true, repeat: -1, delay: i * 140, ease: 'Sine.easeInOut' }),
+    )
+    return { root, baseX: x, number, pct, stocks, stars, ultEmpty, damage: 0, stockCount: -1, ults: -1, shakeUntil: 0 }
+  }
+
+  private buildIndicator(element: Element, mine: boolean) {
+    const g = this.add.graphics()
+    const color = mine ? SIDE_COLOR.me : SIDE_COLOR.them
+    g.fillStyle(color, 1).fillTriangle(-12, -34, 12, -34, 0, -52)
+    g.fillStyle(0xffffff, 1).fillCircle(0, 0, 34)
+    g.lineStyle(5, color, 1).strokeCircle(0, 0, 34)
+    const icon = this.add.image(0, 0, `portrait-${element}`).setDisplaySize(62, 62)
+    return this.add.container(0, 0, [g, icon]).setDepth(19).setVisible(false)
+  }
+
+  updateHud(fight: FightState, damage: [number, number], now: number) {
+    if (!this.built) return
+    for (const slot of [0, 1] as const) {
+      const p = this.panels[slot]
+      const d = Math.round(damage[slot])
+      if (d !== p.damage) {
+        if (d > p.damage) {
+          p.shakeUntil = now + 260
+          p.number.setScale(1.35)
+          this.tweens.add({ targets: p.number, scale: 1, duration: 260, ease: 'Back.easeOut' })
+        }
+        p.damage = d
+        p.number.setText(String(d)).setColor(damageColor(d))
+        p.pct.setColor(damageColor(d))
+      }
+      const shake = now < p.shakeUntil ? ((p.shakeUntil - now) / 260) * 7 : 0
+      p.root.x = p.baseX + (shake ? Phaser.Math.FloatBetween(-shake, shake) : 0)
+
+      if (fight.stocks[slot] !== p.stockCount) {
+        p.stockCount = fight.stocks[slot]
+        p.stocks.setText('♥'.repeat(p.stockCount))
+      }
+      if (fight.ultsLeft[slot] !== p.ults) {
+        const before = p.ults
+        p.ults = fight.ultsLeft[slot]
+        p.stars.forEach((star, i) => {
+          const keep = i < p.ults
+          if (!keep && star.visible && before > i) {
+            const ghost = this.add
+              .text(star.x, star.y, '★', { fontFamily: CHEWY, fontSize: '38px', color: '#ffd23f' })
+              .setOrigin(0.5)
+            p.root.add(ghost)
+            this.tweens.add({ targets: ghost, scale: 2.6, alpha: 0, y: star.y - 30, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ghost.destroy() })
+          }
+          star.setVisible(keep)
+        })
+        p.ultEmpty.setVisible(p.ults === 0)
+      }
+    }
+  }
+
+  updateIndicators(points: [Indicator, Indicator]) {
+    if (!this.built) return
+    points.forEach((pt, slot) => {
+      const c = this.indicators[slot]
+      const off = pt.x < 0 || pt.x > VIEW.width || pt.y < 0 || pt.y > VIEW.height
+      if (!pt.visible || !off) return void c.setVisible(false)
+      const m = 52
+      const x = Phaser.Math.Clamp(pt.x, m, VIEW.width - m)
+      const y = Phaser.Math.Clamp(pt.y, m + 20, VIEW.height - m)
+      c.setVisible(true).setPosition(x, y)
+      const g = c.list[0] as Phaser.GameObjects.Graphics
+      g.setRotation(Math.atan2(pt.y - y, pt.x - x) + Math.PI / 2)
+    })
+  }
+
+  go() {
+    const text = this.bigText('GO !', '#ffd23f', 170)
+    text.setScale(0.2)
+    this.tweens.add({ targets: text, scale: 1, duration: 320, ease: 'Back.easeOut' })
+    this.tweens.add({ targets: text, alpha: 0, scale: 1.6, delay: 650, duration: 380, ease: 'Cubic.easeIn', onComplete: () => text.destroy() })
+  }
+
+  ko(screenX: number, screenY: number, color: number, name: string) {
+    const ox = Phaser.Math.Clamp(screenX, 0, VIEW.width)
+    const oy = Phaser.Math.Clamp(screenY, 0, VIEW.height)
+    const base = Math.atan2(VIEW.height / 2 - oy, VIEW.width / 2 - ox)
+    const beams = this.add.graphics({ x: ox, y: oy }).setDepth(15).setRotation(base)
+    const len = 1700
+    const palette = [color, 0xffffff, 0xffd23f, color, 0xffffff]
+    beams.fillStyle(color, 0.35)
+    beams.fillTriangle(0, 0, len, -360, len, 360)
+    for (let i = 0; i < 11; i++) {
+      const a = (i - 5) * 0.085 + Phaser.Math.FloatBetween(-0.03, 0.03)
+      const spread = Phaser.Math.Between(18, 70)
+      const ex = Math.cos(a) * len
+      const ey = Math.sin(a) * len
+      const nx = -Math.sin(a) * spread
+      const ny = Math.cos(a) * spread
+      beams.fillStyle(palette[i % palette.length], i % 2 ? 0.95 : 0.8)
+      beams.fillTriangle(0, 0, ex + nx, ey + ny, ex - nx, ey - ny)
+    }
+    beams.fillStyle(0xffffff, 1).fillCircle(0, 0, 60)
+    beams.setScale(0.05, 0.4)
+    this.tweens.add({ targets: beams, scaleX: 1, scaleY: 1, duration: 170, ease: 'Cubic.easeOut' })
+    this.tweens.add({ targets: beams, alpha: 0, scaleY: 1.7, delay: 380, duration: 900, ease: 'Quad.easeIn', onComplete: () => beams.destroy() })
+
+    const flash = this.add.rectangle(0, 0, VIEW.width, VIEW.height, 0xffffff, 0.75).setOrigin(0).setDepth(14)
+    this.tweens.add({ targets: flash, alpha: 0, duration: 260, onComplete: () => flash.destroy() })
+
+    const text = this.bigText('K.O !', '#ffd23f', 210).setRotation(-0.08).setScale(3).setAlpha(0)
+    this.tweens.add({ targets: text, scale: 1, alpha: 1, delay: 120, duration: 260, ease: 'Back.easeOut' })
+    this.tweens.add({ targets: text, x: text.x + 6, yoyo: true, repeat: 5, delay: 380, duration: 30 })
+    this.tweens.add({ targets: text, alpha: 0, scale: 1.25, delay: 1250, duration: 320, ease: 'Cubic.easeIn', onComplete: () => text.destroy() })
+    const sub = this.add
+      .text(VIEW.width / 2, VIEW.height / 2 + 100, `${name} perd une vie`, {
+        fontFamily: CHEWY,
+        fontSize: '34px',
+        color: '#ffffff',
+        stroke: INK_CSS,
+        strokeThickness: 7,
+      })
+      .setOrigin(0.5)
+      .setDepth(17)
+      .setAlpha(0)
+    this.tweens.add({ targets: sub, alpha: 1, y: sub.y - 8, delay: 330, duration: 220 })
+    this.tweens.add({ targets: sub, alpha: 0, delay: 1250, duration: 300, onComplete: () => sub.destroy() })
+    this.cameras.main.shake(260, 0.008)
+  }
+
+  gameOver(winnerName: string, won: boolean) {
+    const band = this.add.rectangle(VIEW.width / 2, VIEW.height / 2, VIEW.width, 220, INK, 0.75).setDepth(16).setScale(1, 0)
+    this.tweens.add({ targets: band, scaleY: 1, delay: 1100, duration: 260, ease: 'Cubic.easeOut' })
+    const text = this.bigText('GAME !', '#ff5a4f', 200).setAlpha(0).setScale(2.2)
+    text.setDepth(17)
+    this.tweens.add({ targets: text, alpha: 1, scale: 1, delay: 1150, duration: 300, ease: 'Back.easeOut' })
+    const sub = this.add
+      .text(VIEW.width / 2, VIEW.height / 2 + 88, won ? 'Tu gagnes !' : `Victoire de ${winnerName}`, {
+        fontFamily: CHEWY,
+        fontSize: '36px',
+        color: '#ffd23f',
+      })
+      .setOrigin(0.5)
+      .setDepth(17)
+      .setAlpha(0)
+    this.tweens.add({ targets: sub, alpha: 1, delay: 1450, duration: 260 })
+  }
+
+  private bigText(label: string, color: string, size: number) {
+    return this.add
+      .text(VIEW.width / 2, VIEW.height / 2 - 20, label, {
+        fontFamily: CHEWY,
+        fontSize: `${size}px`,
+        color,
+        stroke: INK_CSS,
+        strokeThickness: Math.round(size / 11),
+        shadow: { offsetX: 0, offsetY: 10, color: 'rgba(0,0,0,0.35)', blur: 0, fill: true, stroke: true },
+      })
+      .setOrigin(0.5)
+      .setDepth(16)
+  }
+}
+
+const INK_CSS = '#2b2b2b'
+
+function damageColor(damage: number) {
+  if (damage < 30) return '#ffffff'
+  if (damage < 60) return '#ffe9a0'
+  if (damage < 90) return '#ffb74d'
+  if (damage < 130) return '#ff7043'
+  return '#e53935'
+}

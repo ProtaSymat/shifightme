@@ -1,6 +1,7 @@
 import type { PublicPlayer } from '../../../../shared/protocol'
 import { Chalkboard, SchoolDesk } from '../../components/Classroom'
 import { useTicker } from './hooks'
+import { IS_TOUCH } from '../../device'
 
 interface Props {
   code: string
@@ -14,19 +15,28 @@ export function Waiting({ code, me, onAddBot }: Props) {
 
   return (
     <>
-      <Chalkboard>
+      <Chalkboard className="waiting-board">
         <div className="board-center">
           <h3>Salle n°</h3>
-          <div className="chalk-code boil">{code}</div>
+          <div className="chalk-code">{code}</div>
           <p className="chalk-line">
             On attend un camarade<span className="dots">{dots}</span>
           </p>
           <p className="chalk-small">Donne-lui le code, ou envoie-lui le lien :</p>
           <div className="link-row">
             <code>{link}</code>
-            <button className="btn btn-small" onClick={() => navigator.clipboard?.writeText(link)}>
-              Copier le lien
-            </button>
+            {IS_TOUCH && navigator.share ? (
+              <button
+                className="btn btn-small"
+                onClick={() => navigator.share({ title: 'Chifoumi', text: `Viens te battre ! Salle ${code}`, url: link }).catch(() => {})}
+              >
+                Partager le lien
+              </button>
+            ) : (
+              <button className="btn btn-small" onClick={() => navigator.clipboard?.writeText(link)}>
+                Copier le lien
+              </button>
+            )}
           </div>
         </div>
       </Chalkboard>

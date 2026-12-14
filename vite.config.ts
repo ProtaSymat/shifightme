@@ -9,6 +9,11 @@ export default defineConfig({
   build: {
     outDir: '../dist/client',
     emptyOutDir: true,
+    target: 'es2020',
+    minify: true,
+    cssMinify: true,
+    sourcemap: false,
+    reportCompressedSize: false,
     chunkSizeWarningLimit: 2000,
   },
   server: {

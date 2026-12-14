@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BASE_ULTS, BONUS_ULTS, FIGHT_STOCKS, resolveRps } from '../shared/rules'
+import { BASE_ULTS, BONUS_ULTS, FIGHT_STOCKS, MEDKIT, resolveRps } from '../shared/rules'
 import { Room, type RoomHooks } from './room'
 
 function setup() {
@@ -93,7 +93,15 @@ describe('Room', () => {
       ultsLeft: [BASE_ULTS + BONUS_ULTS, BASE_ULTS],
       bonusSlot: 0,
       decorSeed: expect.any(Number),
+      medkit: null,
     })
+    flush()
+    expect(room.toState().phase).toBe('fight-intro')
+    room.setFightReady(0)
+    flush()
+    expect(room.toState().phase).toBe('fight-intro')
+    expect(room.toState().players.map((p) => p.fightReady)).toEqual([true, false])
+    room.setFightReady(1)
     flush()
     state = room.toState()
     expect(state.phase).toBe('fight')
@@ -106,6 +114,8 @@ describe('Room', () => {
       room.choose(1, 'pierre')
       flush()
     }
+    room.setFightReady(0)
+    room.setFightReady(1)
     flush()
 
     expect(room.useUlt(1).ok).toBe(true)
@@ -119,9 +129,32 @@ describe('Room', () => {
       advance(2000)
       room.reportKo(1)
     }
+    expect(room.toState().phase).toBe('fight')
+    expect(room.toState().winner).toBe(0)
+    flush()
     const state = room.toState()
     expect(state.phase).toBe('over')
     expect(state.winner).toBe(0)
+  })
+
+  it('fait apparaître des trousses de secours qu’un seul joueur peut ramasser', () => {
+    const { room, flush } = startedRoom()
+    for (let i = 0; i < 2; i++) {
+      room.choose(0, 'feuille')
+      room.choose(1, 'pierre')
+      flush()
+    }
+    room.setFightReady(0)
+    room.setFightReady(1)
+    flush()
+    expect(room.toState().fight?.medkit).toBeNull()
+    flush()
+    const kit = room.toState().fight?.medkit
+    expect(kit).toMatchObject({ id: expect.any(Number), x: expect.any(Number), y: expect.any(Number) })
+    expect(room.claimMedkit(1, kit!.id + 1).ok).toBe(false)
+    expect(room.claimMedkit(0, kit!.id)).toEqual({ ok: true, amount: MEDKIT.heal })
+    expect(room.claimMedkit(1, kit!.id).ok).toBe(false)
+    expect(room.toState().fight?.medkit).toBeNull()
   })
 
   it('relance un match quand les deux joueurs veulent une revanche', () => {
@@ -131,11 +164,14 @@ describe('Room', () => {
       room.choose(1, 'pierre')
       flush()
     }
+    room.setFightReady(0)
+    room.setFightReady(1)
     flush()
     for (let i = 0; i < FIGHT_STOCKS; i++) {
       advance(2000)
       room.reportKo(0)
     }
+    flush()
     room.requestRematch(0)
     expect(room.toState().phase).toBe('over')
     room.requestRematch(1)

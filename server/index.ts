@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import { Server, type Socket } from 'socket.io'
-import type { ClientToServerEvents, HitEvent, ServerToClientEvents } from '../shared/protocol'
+import type { ClientToServerEvents, HitEvent, HitKind, ServerToClientEvents } from '../shared/protocol'
 import { isElement, otherSlot, type Slot } from '../shared/rules'
 import { startBot } from './bot'
 import { Room, defaultHooks } from './room'
@@ -21,7 +21,6 @@ type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<stri
 
 const app = express()
 const httpServer = createServer(app)
-// CLIENT_ORIGIN : URL(s) du client autorisée(s), séparées par des virgules (ex. https://shifightme.vercel.app)
 const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN ?? '')
   .split(',')
   .map((o) => o.trim())
@@ -102,11 +101,13 @@ function fightContext(socket: GameSocket) {
 function sanitizeHit(hit: HitEvent): HitEvent | null {
   const nums = [hit?.damage, hit?.dirX, hit?.dirY, hit?.power]
   if (!nums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null
+  const kinds: HitKind[] = ['hit', 'ult', 'pummel', 'throw']
   return {
     damage: Math.min(Math.max(hit.damage, 0), 40),
     dirX: hit.dirX,
     dirY: hit.dirY,
     power: Math.min(Math.max(hit.power, 0), 1500),
+    kind: kinds.includes(hit.kind) ? hit.kind : 'hit',
   }
 }
 
@@ -156,6 +157,12 @@ io.on('connection', (socket: GameSocket) => {
     ack(room.choose(socket.data.slot, element))
   })
 
+  socket.on('fight:ready', (ack) => {
+    const room = socket.data.code ? rooms.get(socket.data.code) : undefined
+    if (!room || socket.data.slot === undefined) return ack({ ok: false, error: 'Pas dans une room.' })
+    ack(room.setFightReady(socket.data.slot))
+  })
+
   socket.on('fight:snapshot', (snapshot) => {
     const ctx = fightContext(socket)
     if (ctx) socket.to(ctx.room.code).volatile.emit('fight:snapshot', snapshot)
@@ -165,6 +172,21 @@ io.on('connection', (socket: GameSocket) => {
     const ctx = fightContext(socket)
     const clean = sanitizeHit(hit)
     if (ctx && clean) socket.to(ctx.room.code).emit('fight:hit', clean)
+  })
+
+  socket.on('fight:grab', (event) => {
+    const ctx = fightContext(socket)
+    if (ctx && (event?.type === 'grab' || event?.type === 'release')) {
+      socket.to(ctx.room.code).emit('fight:grab', { type: event.type })
+    }
+  })
+
+  socket.on('fight:medkit', (payload, ack) => {
+    const ctx = fightContext(socket)
+    if (!ctx) return ack({ ok: false, error: 'Pas de combat en cours.' })
+    const res = ctx.room.claimMedkit(ctx.slot, Number(payload?.id))
+    if (res.ok) io.to(ctx.room.code).emit('fight:healed', { slot: ctx.slot, amount: res.amount })
+    ack(res.ok ? { ok: true } : res)
   })
 
   socket.on('fight:ult', (ack) => {

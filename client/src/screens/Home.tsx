@@ -28,63 +28,76 @@ export function Home({ connected, error, onCreate, onJoin }: Props) {
     <div className="notebook">
       <main className="home">
         <Logo />
-        <p className="tagline">Pierre, feuille, ciseaux… puis bagarre dans la marge !</p>
+        <p className="tagline home-enter" style={{ animationDelay: '0.15s' }}>
+          Pierre, feuille, ciseaux… puis bagarre dans la marge !
+        </p>
 
-        <div className="home-grid">
-          <section className="label-card home-card">
-            <label className="name-row">
-              <span>Nom :</span>
+        <section className="label-card home-card home-enter" style={{ animationDelay: '0.25s' }}>
+          <label className="name-row">
+            <span>Nom :</span>
+            <input
+              className="field"
+              value={name}
+              maxLength={16}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="ton prénom"
+            />
+          </label>
+
+          <div className="home-actions">
+            <button
+              className="btn btn-yellow"
+              disabled={!connected}
+              onClick={() => {
+                rememberName()
+                onCreate(name)
+              }}
+            >
+              Créer une salle
+            </button>
+
+            <span className="home-or">ou</span>
+
+            <form className="join-row" onSubmit={join}>
               <input
-                className="field"
-                value={name}
-                maxLength={16}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="ton prénom"
+                className="code-input"
+                value={code}
+                maxLength={4}
+                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                placeholder="CODE"
+                aria-label="Code de la salle"
               />
-            </label>
-
-            <div className="home-actions">
-              <button
-                className="btn btn-yellow"
-                disabled={!connected}
-                onClick={() => {
-                  rememberName()
-                  onCreate(name)
-                }}
-              >
-                Créer une salle
+              <button type="submit" className="btn btn-teal" disabled={!connected || code.trim().length !== 4}>
+                Rejoindre
               </button>
+            </form>
+          </div>
 
-              <span className="home-or">ou</span>
-
-              <form className="join-row" onSubmit={join}>
-                <input
-                  className="code-input"
-                  value={code}
-                  maxLength={4}
-                  onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                  placeholder="CODE"
-                  aria-label="Code de la salle"
-                />
-                <button type="submit" className="btn btn-teal" disabled={!connected || code.trim().length !== 4}>
-                  Rejoindre
-                </button>
-              </form>
+          {(!connected || error) && (
+            <div className="home-status">
+              {!connected && <p className="muted">Connexion au serveur…</p>}
+              {error && <p className="error">{error}</p>}
             </div>
+          )}
+        </section>
 
-            {!connected && <p className="muted">Connexion au serveur…</p>}
-            {error && <p className="error">{error}</p>}
-          </section>
-
-          <aside className="sticky home-rules">
-            <strong>Comment on joue ?</strong>
-            <ol>
-              <li>Chifoumi : le premier à 2 manches gagne.</li>
-              <li>Le gagnant reçoit un <em>bon point</em> : une ult en plus.</li>
-              <li>Combat sur la feuille : pousse l’autre hors des crayons !</li>
-            </ol>
-          </aside>
-        </div>
+        <ol className="home-steps home-enter" style={{ animationDelay: '0.35s' }} aria-label="Comment on joue ?">
+          <li>
+            <span>
+              <strong>Chifoumi</strong> en 2 manches gagnantes
+            </span>
+          </li>
+          <li>
+            <span>
+              Le gagnant prend un <strong>bon point</strong> : une ult en plus
+            </span>
+          </li>
+          <li>
+            <span>
+              <strong>Combat</strong> : pousse l’autre hors des crayons !
+            </span>
+          </li>
+        </ol>
       </main>
     </div>
   )

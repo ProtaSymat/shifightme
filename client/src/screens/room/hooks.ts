@@ -18,9 +18,3 @@ export function useTicker(stepMs: number) {
   }, [stepMs])
   return tick
 }
-
-export function useCountdown(durationMs: number) {
-  const [end] = useState(() => Date.now() + durationMs)
-  useTicker(200)
-  return Math.max(0, Math.ceil((end - Date.now()) / 1000))
-}

@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
+import { medkitSpot } from '../shared/arena'
 import type { FightState, Phase, PublicPlayer, RoomState, RoundResult } from '../shared/protocol'
 import {
   BASE_ULTS,
   BONUS_ULTS,
-  FIGHT_INTRO_DURATION_MS,
+  FIGHT_COUNTDOWN_MS,
   FIGHT_STOCKS,
+  GAME_END_DELAY_MS,
+  MEDKIT,
   REVEAL_DURATION_MS,
   RPS_WINS_TO_TAKE_BONUS,
   otherSlot,
@@ -22,6 +25,7 @@ interface Player {
   connected: boolean
   rpsWins: number
   choice: Element | null
+  fightReady: boolean
   wantsRematch: boolean
   lastKoAt: number
 }
@@ -53,6 +57,8 @@ export class Room {
   private fight: FightState | null = null
   private winner: Slot | null = null
   private cancelTimer: (() => void) | null = null
+  private cancelMedkit: (() => void) | null = null
+  private medkitSeq = 0
 
   constructor(code: string, hooks: RoomHooks) {
     this.code = code
@@ -77,6 +83,7 @@ export class Room {
       connected: true,
       rpsWins: 0,
       choice: null,
+      fightReady: false,
       wantsRematch: false,
       lastKoAt: 0,
     }
@@ -127,8 +134,25 @@ export class Room {
     return { ok: true }
   }
 
+  setFightReady(slot: Slot): Result {
+    if (this.phase !== 'fight-intro') return { ok: false, error: "Ce n'est pas le moment." }
+    const player = this.players[slot]
+    if (!player) return { ok: false, error: 'Joueur inconnu.' }
+    if (player.fightReady) return { ok: true }
+    player.fightReady = true
+    if (this.players.every((p) => p?.fightReady)) {
+      this.setTimer(() => {
+        this.phase = 'fight'
+        this.scheduleMedkit(MEDKIT.firstDelayMs)
+        this.changed()
+      }, FIGHT_COUNTDOWN_MS)
+    }
+    this.changed()
+    return { ok: true }
+  }
+
   useUlt(slot: Slot): Result {
-    if (this.phase !== 'fight' || !this.fight) return { ok: false, error: 'Pas de combat en cours.' }
+    if (this.phase !== 'fight' || !this.fight || this.winner !== null) return { ok: false, error: 'Pas de combat en cours.' }
     if (this.fight.ultsLeft[slot] <= 0) return { ok: false, error: "Plus d'ult disponible." }
     this.fight.ultsLeft[slot] -= 1
     this.changed()
@@ -137,17 +161,32 @@ export class Room {
 
   reportKo(slot: Slot): void {
     const player = this.players[slot]
-    if (this.phase !== 'fight' || !this.fight || !player) return
+    if (this.phase !== 'fight' || !this.fight || !player || this.winner !== null) return
     const now = this.hooks.now()
     if (now - player.lastKoAt < KO_DEBOUNCE_MS) return
     player.lastKoAt = now
 
     this.fight.stocks[slot] = Math.max(0, this.fight.stocks[slot] - 1)
     if (this.fight.stocks[slot] === 0) {
-      this.phase = 'over'
       this.winner = otherSlot(slot)
+      this.stopMedkits()
+      this.setTimer(() => {
+        this.phase = 'over'
+        this.changed()
+      }, GAME_END_DELAY_MS)
     }
     this.changed()
+  }
+
+  claimMedkit(slot: Slot, id: number): Result<{ amount: number }> {
+    if (this.phase !== 'fight' || !this.fight || !this.players[slot] || this.winner !== null) {
+      return { ok: false, error: 'Pas de combat en cours.' }
+    }
+    if (this.fight.medkit?.id !== id) return { ok: false, error: 'Trop tard !' }
+    this.fight.medkit = null
+    this.scheduleMedkit(MEDKIT.nextDelayMs)
+    this.changed()
+    return { ok: true, amount: MEDKIT.heal }
   }
 
   requestRematch(slot: Slot): void {
@@ -168,6 +207,7 @@ export class Room {
         connected: p.connected,
         rpsWins: p.rpsWins,
         hasChosen: p.choice !== null,
+        fightReady: p.fightReady,
         wantsRematch: p.wantsRematch,
       })
     }
@@ -184,6 +224,7 @@ export class Room {
             elements: [...this.fight.elements],
             stocks: [...this.fight.stocks],
             ultsLeft: [...this.fight.ultsLeft],
+            medkit: this.fight.medkit ? { ...this.fight.medkit } : null,
           }
         : null,
       winner: this.winner,
@@ -192,6 +233,7 @@ export class Room {
 
   dispose(): void {
     this.clearTimer()
+    this.stopMedkits()
   }
 
   private startMatch(): void {
@@ -200,6 +242,7 @@ export class Room {
   }
 
   private resetMatch(): void {
+    this.stopMedkits()
     this.round = 1
     this.history = []
     this.fight = null
@@ -208,6 +251,7 @@ export class Room {
       if (!p) continue
       p.rpsWins = 0
       p.choice = null
+      p.fightReady = false
       p.wantsRematch = false
       p.lastKoAt = 0
     }
@@ -242,14 +286,35 @@ export class Room {
       ultsLeft,
       bonusSlot,
       decorSeed: Math.floor(Math.random() * 2 ** 31),
+      medkit: null,
     }
+    for (const p of this.players) if (p) p.fightReady = false
     this.phase = 'fight-intro'
     this.changed()
+  }
 
-    this.setTimer(() => {
-      this.phase = 'fight'
+  private scheduleMedkit([min, max]: readonly [number, number]): void {
+    this.cancelMedkit?.()
+    this.cancelMedkit = this.hooks.schedule(() => this.spawnMedkit(), min + Math.random() * (max - min))
+  }
+
+  private spawnMedkit(): void {
+    if (this.phase !== 'fight' || !this.fight || this.winner !== null) return
+    const id = ++this.medkitSeq
+    this.fight.medkit = { id, ...medkitSpot(Math.random, MEDKIT.height) }
+    this.cancelMedkit = this.hooks.schedule(() => {
+      if (this.fight?.medkit?.id !== id) return
+      this.fight.medkit = null
+      this.scheduleMedkit(MEDKIT.nextDelayMs)
       this.changed()
-    }, FIGHT_INTRO_DURATION_MS)
+    }, MEDKIT.lifeMs)
+    this.changed()
+  }
+
+  private stopMedkits(): void {
+    this.cancelMedkit?.()
+    this.cancelMedkit = null
+    if (this.fight) this.fight.medkit = null
   }
 
   private setTimer(fn: () => void, ms: number): void {

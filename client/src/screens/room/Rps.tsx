@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import type { RoomState } from '../../../../shared/protocol'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { PublicPlayer, RoomState } from '../../../../shared/protocol'
 import { ELEMENTS, RPS_WINS_TO_TAKE_BONUS, otherSlot, type Element } from '../../../../shared/rules'
-import { POSES, lerpPose } from '../../art/hands'
-import { Chalkboard } from '../../components/Classroom'
-import { PixelHand } from '../../components/PixelHand'
 import { ELEMENT_INFO } from '../../elements'
 import type { Players } from '../RoomScreen'
-import { useStepper, useTicker } from './hooks'
+import { HandIcon } from './rps/HandIcon'
+import { RpsStage } from './rps/RpsStage'
+import { CLASH_AT, HIT_AT, SYLLABLE_AT, VERDICT_AT, type Outcome, type Reveal } from './rps/stage'
+import { sfx } from '../../audio/sfx'
+import './rps/rps.css'
 
 interface Props {
   state: RoomState
@@ -14,13 +15,59 @@ interface Props {
   onChoose: (element: Element) => void
 }
 
-const HAND_SCALE = 5
+const SYLLABLES = ['CHI', 'FOU', 'MI !']
+const VERDICT_TEXT: Record<Outcome, string> = { win: 'GAGNÉ !', lose: 'PERDU…', draw: 'ÉGALITÉ !' }
+const MARKS = [...SYLLABLE_AT, VERDICT_AT]
+
+function useRevealStep(key: number | null) {
+  const [step, setStep] = useState(0)
+  useEffect(() => {
+    setStep(0)
+    if (key === null) return
+    const timers = MARKS.map((at, i) => setTimeout(() => setStep(i + 1), at))
+    return () => timers.forEach(clearTimeout)
+  }, [key])
+  return key === null ? 0 : step
+}
+
+function useRevealSounds(key: number | null, outcome: Outcome) {
+  useEffect(() => {
+    if (key === null) return
+    const cues: [number, () => void][] = [
+      ...SYLLABLE_AT.map((at, i): [number, () => void] => [at, () => sfx.rpsBeat(i)]),
+      [CLASH_AT, () => sfx.whoosh(0.8)],
+      [HIT_AT, () => sfx.rpsClash()],
+      [VERDICT_AT, () => sfx.verdict(outcome)],
+    ]
+    const timers = cues.map(([at, fn]) => setTimeout(fn, at))
+    return () => timers.forEach(clearTimeout)
+  }, [key])
+}
 
 export function Rps({ state, players, onChoose }: Props) {
   const { me, opponent } = players
   const [chosen, setChosen] = useState<{ round: number; element: Element } | null>(null)
   const myChoice = chosen?.round === state.round ? chosen.element : null
-  const revealing = state.phase === 'rps-reveal' && state.lastRound
+  const round = state.phase === 'rps-reveal' ? state.lastRound : null
+
+  const reveal = useMemo<Reveal | null>(
+    () =>
+      round && {
+        mine: round.choices[me.slot],
+        theirs: round.choices[otherSlot(me.slot)],
+        outcome: round.winner === null ? 'draw' : round.winner === me.slot ? 'win' : 'lose',
+      },
+    [round?.round, me.slot],
+  )
+  const step = useRevealStep(round?.round ?? null)
+  useRevealSounds(round?.round ?? null, reveal?.outcome ?? 'draw')
+  useEffect(() => {
+    if (opponent.hasChosen && !round) sfx.pop()
+  }, [opponent.hasChosen, round])
+  const verdictShown = step > SYLLABLE_AT.length
+
+  const shownWins = (p: PublicPlayer) => (round && !verdictShown && round.winner === p.slot ? p.rpsWins - 1 : p.rpsWins)
+  const freshStar = (p: PublicPlayer) => verdictShown && round?.winner === p.slot
 
   const choose = (element: Element) => {
     setChosen({ round: state.round, element })
@@ -28,142 +75,103 @@ export function Rps({ state, players, onChoose }: Props) {
   }
 
   return (
-    <>
-      <Chalkboard>
-        <div className="board-score">
-          <ScoreName name={`${me.name} (toi)`} wins={me.rpsWins} />
-          <div className="board-center">
-            <h2>Manche {state.round}</h2>
-            <span className="chalk-small">premier à {RPS_WINS_TO_TAKE_BONUS} manches</span>
-          </div>
-          <ScoreName name={opponent.name} wins={opponent.rpsWins} />
-        </div>
-      </Chalkboard>
+    <div className="rps-screen">
+      <RpsStage reveal={reveal} />
 
-      <div className="desk rps-desk">
-        {revealing ? (
-          <Reveal key={state.lastRound!.round} state={state} players={players} />
-        ) : (
-          <IdleHands opponentReady={opponent.hasChosen} opponentName={opponent.name} />
+      <div className="rps-top">
+        <PlayerTag player={me} who="me" wins={shownWins(me)} fresh={freshStar(me)} />
+        <div className="rps-round">
+          <span>Manche {round?.round ?? state.round}</span>
+          <small>premier à {RPS_WINS_TO_TAKE_BONUS}</small>
+        </div>
+        <PlayerTag player={opponent} who="opponent" wins={shownWins(opponent)} fresh={freshStar(opponent)}>
+          {!round && (
+            <span className={`rps-bubble ${opponent.hasChosen ? 'ready' : ''}`}>
+              {opponent.hasChosen ? 'Prêt !' : 'réfléchit'}
+            </span>
+          )}
+        </PlayerTag>
+      </div>
+
+      <div className="rps-center" aria-live="polite">
+        {!round && (
+          <span key={state.round} className="rps-banner">
+            Manche {state.round}
+          </span>
+        )}
+        {round && step > 0 && !verdictShown && (
+          <span key={step} className={`rps-syllable ${step === 3 ? 'last' : ''}`}>
+            {SYLLABLES[step - 1]}
+          </span>
+        )}
+        {reveal && verdictShown && (
+          <span className={`rps-verdict ${reveal.outcome}`}>{VERDICT_TEXT[reveal.outcome]}</span>
         )}
       </div>
 
-      {!revealing && (
-        <div className="choices">
-          {ELEMENTS.map((el, i) => (
+      <div className={`rps-bottom ${round ? 'hidden' : ''}`}>
+        <p className="rps-hint">{myChoice ? 'Attends ton adversaire…' : 'Choisis ton signe !'}</p>
+        <div className="rps-cards">
+          {ELEMENTS.map((el) => (
             <button
               key={el}
-              className={`choice-card ${myChoice === el ? 'chosen' : ''}`}
-              style={{ ['--tilt' as string]: `${(i - 1) * 2.5}deg` }}
-              disabled={me.hasChosen}
+              className={`rps-card ${myChoice === el ? 'chosen' : ''}`}
+              disabled={me.hasChosen || !!round}
               onClick={() => choose(el)}
             >
-              <PixelHand pose={POSES[el]} sleeve="me" scale={2.4} />
+              <HandIcon element={el} />
               <span>{ELEMENT_INFO[el].label}</span>
-              {myChoice === el && <span className="stamp pop-in">Choisi !</span>}
             </button>
           ))}
         </div>
-      )}
+      </div>
 
-      {state.history.length > 0 && <History state={state} players={players} />}
-    </>
-  )
-}
-
-function ScoreName({ name, wins }: { name: string; wins: number }) {
-  return (
-    <div className="score-name">
-      <span>{name}</span>
-      <span className="tally">{'|'.repeat(wins)}</span>
+      <History state={state} players={players} hideLast={!!round && !verdictShown} />
     </div>
   )
 }
 
-function IdleHands({ opponentReady, opponentName }: { opponentReady: boolean; opponentName: string }) {
-  const tick = useTicker(300)
-  const bob = tick % 2 ? -1 : 0
-  return (
-    <div className="hands-arena">
-      <PixelHand pose={POSES.pierre} sleeve="me" scale={HAND_SCALE} dy={bob} />
-      <div className="arena-middle">
-        <p className="hint">Choisis ton signe en dessous !</p>
-      </div>
-      <div className="opponent-hand">
-        <div className={`bubble ${opponentReady ? 'ready' : ''}`}>
-          {opponentReady ? 'Prêt !' : `${opponentName} réfléchit${'.'.repeat((tick % 3) + 1)}`}
-        </div>
-        <PixelHand pose={POSES.pierre} sleeve="opponent" scale={HAND_SCALE} mirrored dy={opponentReady ? 0 : bob} />
-      </div>
-    </div>
-  )
+interface TagProps {
+  player: PublicPlayer
+  who: 'me' | 'opponent'
+  wins: number
+  fresh: boolean
+  children?: ReactNode
 }
 
-const SHAKE = [-3, -7, -4, 0]
-const SYLLABLES = ['CHI…', 'FOU…', 'MI !']
-const MORPH = [0.34, 0.67, 1]
-const STEP_MS = 110
-const SHAKE_STEPS = SHAKE.length * SYLLABLES.length
-const LAST_STEP = SHAKE_STEPS + MORPH.length
-
-function Reveal({ state, players }: { state: RoomState; players: Players }) {
-  const round = state.lastRound!
-  const mySlot = players.me.slot
-  const mine = round.choices[mySlot]
-  const theirs = round.choices[otherSlot(mySlot)]
-  const step = useStepper(LAST_STEP, STEP_MS)
-
-  const shaking = step < SHAKE_STEPS
-  const dy = shaking ? SHAKE[step % SHAKE.length] : 0
-  const morph = shaking ? 0 : MORPH[Math.min(step - SHAKE_STEPS, MORPH.length - 1)]
-  const syllable = shaking ? Math.floor(step / SHAKE.length) : -1
-  const done = step >= LAST_STEP
-
-  const verdict =
-    round.winner === null ? 'draw' : round.winner === mySlot ? 'win' : 'lose'
-  const verdictText = { win: 'Gagné !', lose: 'Perdu…', draw: 'Égalité, on rejoue !' }[verdict]
-
+function PlayerTag({ player, who, wins, fresh, children }: TagProps) {
   return (
-    <div className="hands-arena">
-      <PixelHand pose={lerpPose(POSES.pierre, POSES[mine], morph)} sleeve="me" scale={HAND_SCALE} dy={dy} />
-      <div className="arena-middle">
-        {syllable >= 0 && (
-          <span key={syllable} className="syllable pop-in">
-            {SYLLABLES[syllable]}
+    <div className={`rps-tag rps-tag-${who}`}>
+      <span className="rps-tag-name">{who === 'me' ? `${player.name} (toi)` : player.name}</span>
+      <span className="rps-stars" aria-label={`${wins} manche(s) gagnée(s)`}>
+        {Array.from({ length: RPS_WINS_TO_TAKE_BONUS }, (_, i) => (
+          <span key={i} className={`${i < wins ? 'on' : ''} ${fresh && i === wins - 1 ? 'fresh' : ''}`}>
+            ★
           </span>
-        )}
-        {done && (
-          <span className={`verdict verdict-${verdict} pop-in`}>
-            {verdict === 'win' && <span className="gold-star">★</span>}
-            {verdictText}
-          </span>
-        )}
-      </div>
-      <div className="opponent-hand">
-        <PixelHand pose={lerpPose(POSES.pierre, POSES[theirs], morph)} sleeve="opponent" scale={HAND_SCALE} dy={dy} mirrored />
-      </div>
-    </div>
-  )
-}
-
-function History({ state, players }: { state: RoomState; players: Players }) {
-  const rounds = state.phase === 'rps-reveal' ? state.history.slice(0, -1) : state.history
-  if (rounds.length === 0) return null
-  return (
-    <div className="sticky blue history">
-      <strong>Manches précédentes</strong>
-      <ul>
-        {rounds.map((r) => (
-          <li key={r.round}>
-            <PixelHand pose={POSES[r.choices[players.me.slot]]} sleeve="me" scale={1} />
-            <span>contre</span>
-            <PixelHand pose={POSES[r.choices[players.opponent.slot]]} sleeve="opponent" scale={1} mirrored />
-            <span className={r.winner === players.me.slot ? 'win' : r.winner === null ? '' : 'lose'}>
-              {r.winner === null ? 'égalité' : r.winner === players.me.slot ? 'gagnée' : 'perdue'}
-            </span>
-          </li>
         ))}
-      </ul>
+      </span>
+      {children}
     </div>
   )
 }
+
+function History({ state, players, hideLast }: { state: RoomState; players: Players; hideLast: boolean }) {
+  const rounds = hideLast ? state.history.slice(0, -1) : state.history
+  if (rounds.length === 0) return null
+  const { me, opponent } = players
+  return (
+    <ol className="rps-history" aria-label="Manches précédentes">
+      {rounds.map((r) => {
+        const result = r.winner === null ? 'draw' : r.winner === me.slot ? 'win' : 'lose'
+        return (
+          <li key={r.round} className={result}>
+            <HandIcon element={r.choices[me.slot]} label />
+            <span>vs</span>
+            <HandIcon element={r.choices[opponent.slot]} label mirrored />
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+

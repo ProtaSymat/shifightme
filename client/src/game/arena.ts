@@ -1,14 +1,14 @@
 import * as Phaser from 'phaser'
 import { FLOATING, FLOATING_HEIGHT, STAGE } from '../../../shared/arena'
 import { PLATFORM_MARGIN, rollPlatformDecor } from '../art/doodles'
-import { Boil, createPlatformTextures } from './textures'
+import { createPlatformTexture } from './textures'
 
 export interface Arena {
   solids: Phaser.GameObjects.Rectangle[]
   oneWays: Phaser.GameObjects.Rectangle[]
 }
 
-export function buildArena(scene: Phaser.Scene, decorSeed: number, boil: Boil): Arena {
+export function buildArena(scene: Phaser.Scene, decorSeed: number): Arena {
   const specs = [{ ...STAGE, solid: true }, ...FLOATING.map((p) => ({ ...p, height: FLOATING_HEIGHT, solid: false }))]
   const decors = rollPlatformDecor(decorSeed, specs.length)
   const solids: Phaser.GameObjects.Rectangle[] = []
@@ -26,10 +26,9 @@ export function buildArena(scene: Phaser.Scene, decorSeed: number, boil: Boil): 
       oneWays.push(rect)
     }
 
-    const prefix = createPlatformTextures(scene, `platform-${i}`, decors[i], p.width, p.height)
-    const image = scene.add.image(p.x, p.y, `${prefix}-0`).setDepth(1)
+    const key = createPlatformTexture(scene, `platform-${i}`, decors[i], p.width, p.height)
+    const image = scene.add.image(p.x, p.y, key).setDepth(1)
     image.setDisplaySize(p.width + PLATFORM_MARGIN * 2, p.height + PLATFORM_MARGIN * 2)
-    boil.add(image, prefix)
   })
 
   return { solids, oneWays }
