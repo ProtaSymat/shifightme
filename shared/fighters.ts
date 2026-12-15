@@ -25,7 +25,7 @@ export const FIGHTER_STATS: Record<Element, FighterStats> = {
     jumpSpeed: 720,
     airJumps: 1,
     gravityOffset: 150,
-    weight: 1.3,
+    weight: 1.22,
     attack: { damage: 11, power: 280, range: 60, durationMs: 160, cooldownMs: 480 },
   },
   feuille: {
@@ -55,9 +55,9 @@ export const FIGHTER_STATS: Record<Element, FighterStats> = {
 }
 
 export const ULTS = {
-  pierre: { slamSpeed: 1300, radius: 230, shockMs: 300, damage: 18, power: 640 },
-  feuille: { radius: 46, speed: 720, lifeMs: 1000, castMs: 250, damage: 14, power: 570 },
-  ciseaux: { speed: 1350, durationMs: 230, damage: 18, power: 590 },
+  pierre: { slamSpeed: 1400, radius: 250, shockMs: 320, damage: 19, power: 690 },
+  feuille: { radius: 52, speed: 760, lifeMs: 1000, castMs: 250, damage: 15, power: 615 },
+  ciseaux: { speed: 1450, durationMs: 230, damage: 19, power: 640 },
 } as const
 
 export function knockbackSpeed(power: number, damageAfterHit: number, weight: number): number {

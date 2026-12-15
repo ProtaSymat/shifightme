@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Ack, JoinedRoom, RoomState } from '../../../shared/protocol'
-import type { Element, Slot } from '../../../shared/rules'
+import type { BotLevel, Element, Slot } from '../../../shared/rules'
 import { socket } from './socket'
 
 interface Session {
@@ -87,8 +87,8 @@ export function useRoom() {
 
   const rematch = useCallback(() => socket.emit('match:rematch'), [])
 
-  const addBot = useCallback(() => {
-    socket.emit('room:add-bot', (res) => setError(res.ok ? null : res.error))
+  const addBot = useCallback((level: BotLevel) => {
+    socket.emit('room:add-bot', { level }, (res) => setError(res.ok ? null : res.error))
   }, [])
 
   return { state, slot, connected, error, create, join, leave, choose, fightReady, rematch, addBot }

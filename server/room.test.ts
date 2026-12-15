@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BASE_ULTS, BONUS_ULTS, FIGHT_STOCKS, MEDKIT, resolveRps } from '../shared/rules'
+import { BASE_ULTS, BONUS_ULTS, FIGHT_STOCKS, MEDKIT, STAR, resolveRps } from '../shared/rules'
 import { Room, type RoomHooks } from './room'
 
 function setup() {
@@ -94,6 +94,7 @@ describe('Room', () => {
       bonusSlot: 0,
       decorSeed: expect.any(Number),
       medkit: null,
+      star: null,
     })
     flush()
     expect(room.toState().phase).toBe('fight-intro')
@@ -155,6 +156,38 @@ describe('Room', () => {
     expect(room.claimMedkit(0, kit!.id)).toEqual({ ok: true, amount: MEDKIT.heal })
     expect(room.claimMedkit(1, kit!.id).ok).toBe(false)
     expect(room.toState().fight?.medkit).toBeNull()
+  })
+
+  it('fait apparaître une étoile qui recharge une ult, sans dépasser le maximum', () => {
+    const { room, flush } = startedRoom()
+    for (let i = 0; i < 2; i++) {
+      room.choose(0, 'feuille')
+      room.choose(1, 'pierre')
+      flush()
+    }
+    room.setFightReady(0)
+    room.setFightReady(1)
+    flush()
+    expect(room.toState().fight?.star).toBeNull()
+    flush()
+    let star = room.toState().fight!.star!
+    expect(star).toMatchObject({ id: expect.any(Number), x: expect.any(Number), y: expect.any(Number) })
+    const before = room.toState().fight!.ultsLeft[1]
+    expect(room.claimStar(1, star.id)).toEqual({ ok: true })
+    expect(room.toState().fight!.ultsLeft[1]).toBe(before + 1)
+    expect(room.claimStar(0, star.id).ok).toBe(false)
+    expect(room.toState().fight?.star).toBeNull()
+
+    while (room.toState().fight!.ultsLeft[1] < STAR.maxUlts) {
+      flush()
+      star = room.toState().fight!.star!
+      if (star) room.claimStar(1, star.id)
+    }
+    flush()
+    star = room.toState().fight!.star!
+    expect(room.claimStar(1, star.id).ok).toBe(false)
+    expect(room.toState().fight!.ultsLeft[1]).toBe(STAR.maxUlts)
+    expect(room.toState().fight?.star?.id).toBe(star.id)
   })
 
   it('relance un match quand les deux joueurs veulent une revanche', () => {

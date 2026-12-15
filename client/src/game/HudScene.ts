@@ -53,7 +53,7 @@ export class HudScene extends Phaser.Scene {
       .text(
         VIEW.width / 2,
         12,
-        '← → bouger · ↑/Espace sauter · ↓ descendre · J coup (↑J haut, ↓J bas) · K ult · L bouclier · U attraper (puis ← → ↑ ↓ lancer, J frapper)',
+        '← → bouger · ↑/Espace sauter · ↓ descendre · J coup (↑J haut, ↓J bas) · I spécial · K ult · L bouclier · U attraper',
         { fontFamily: HAND, fontSize: '17px', color: '#1f3f9a', backgroundColor: 'rgba(253,251,244,0.85)', padding: { x: 10, y: 3 } },
       )
       .setOrigin(0.5, 0)
@@ -200,6 +200,10 @@ export class HudScene extends Phaser.Scene {
             p.root.add(ghost)
             this.tweens.add({ targets: ghost, scale: 2.6, alpha: 0, y: star.y - 30, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ghost.destroy() })
           }
+          if (keep && !star.visible && before >= 0) {
+            star.setScale(2.4).setAlpha(0)
+            this.tweens.add({ targets: star, scale: 1, alpha: 1, duration: 420, ease: 'Back.easeOut' })
+          }
           star.setVisible(keep)
         })
         p.ultEmpty.setVisible(p.ults === 0)
@@ -219,6 +223,60 @@ export class HudScene extends Phaser.Scene {
       c.setVisible(true).setPosition(x, y)
       const g = c.list[0] as Phaser.GameObjects.Graphics
       g.setRotation(Math.atan2(pt.y - y, pt.x - x) + Math.PI / 2)
+    })
+  }
+
+  cutIn(element: Element, title: string, mine: boolean) {
+    const color = mine ? SIDE_COLOR.me : SIDE_COLOR.them
+    const dir = mine ? 1 : -1
+    const W = VIEW.width
+    const H = VIEW.height
+    const cy = H * 0.19
+    const flash = this.add.rectangle(0, 0, W, H, 0xffffff, 0.4).setOrigin(0).setDepth(13)
+    this.tweens.add({ targets: flash, alpha: 0, duration: 320, onComplete: () => flash.destroy() })
+
+    const root = this.add.container(W / 2, cy).setDepth(14).setRotation(-0.06 * dir)
+    const band = this.add.graphics()
+    band.fillStyle(INK, 0.92).fillRect(-W, -58, W * 2, 116)
+    band.fillStyle(color, 0.94).fillRect(-W, -48, W * 2, 96)
+    band.fillStyle(0xffd23f, 1).fillRect(-W, -58, W * 2, 7).fillRect(-W, 51, W * 2, 7)
+    for (let i = 0; i < 16; i++) {
+      band.fillStyle(0xffffff, 0.16)
+      const x = -W + i * 170
+      band.fillTriangle(x, -48, x + 60, -48, x - 40, 48)
+    }
+    const key = `portrait-${element}`
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, drawRigPortrait(element, 192))
+    const disc = this.add.graphics()
+    disc.fillStyle(0xffffff, 1).fillCircle(0, 0, 64)
+    disc.lineStyle(5, INK, 1).strokeCircle(0, 0, 64)
+    const px = -dir * Math.min(260, W * 0.22)
+    const portrait = this.add.container(px, -6, [disc, this.add.image(0, 0, key).setDisplaySize(134, 134)])
+    const name = this.add
+      .text(dir * 60, 2, `${title} !`, {
+        fontFamily: CHEWY,
+        fontSize: '58px',
+        color: '#ffd23f',
+        stroke: INK_CSS,
+        strokeThickness: 10,
+      })
+      .setOrigin(0.5)
+    root.add([band, portrait, name])
+    root.setScale(1, 0)
+    portrait.x = px - dir * 400
+    name.x = dir * 60 + dir * 500
+    this.tweens.add({ targets: root, scaleY: 1, duration: 140, ease: 'Cubic.easeOut' })
+    this.tweens.add({ targets: portrait, x: px, duration: 260, ease: 'Back.easeOut' })
+    this.tweens.add({ targets: name, x: dir * 60, duration: 260, delay: 60, ease: 'Back.easeOut' })
+    this.tweens.add({ targets: name, scale: 1.08, yoyo: true, duration: 120, delay: 330 })
+    this.tweens.add({
+      targets: root,
+      scaleY: 0,
+      alpha: 0,
+      delay: 700,
+      duration: 220,
+      ease: 'Cubic.easeIn',
+      onComplete: () => root.destroy(),
     })
   }
 

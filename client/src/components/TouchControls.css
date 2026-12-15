@@ -144,6 +144,15 @@
   right: 26px;
   bottom: 104px;
 }
+.btn-special {
+  right: 166px;
+  bottom: 40px;
+  background: rgba(165, 214, 167, 0.85);
+  color: #1b5e20;
+}
+.btn-special.down {
+  background: #a5d6a7;
+}
 .btn-ult {
   right: 146px;
   bottom: 110px;

@@ -135,6 +135,72 @@ export const sfx = {
     )
   },
 
+  toss(big: boolean) {
+    if (!ready() || !throttle('toss', 60)) return
+    noise(big ? 0.22 : 0.1, { filter: 'bandpass', freq: big ? 300 : 900, to: big ? 1400 : 3200, q: 1.2, gain: big ? 0.3 : 0.16, attack: 0.02 })
+    if (big) tone(140, 0.2, { to: 70, gain: 0.25, type: 'triangle' })
+  },
+
+  pebble() {
+    if (!ready() || !throttle('pebble', 40)) return
+    tone(1300 + Math.random() * 500, 0.05, { to: 600, gain: 0.12, type: 'triangle' })
+    noise(0.04, { filter: 'highpass', freq: 3000, gain: 0.12 })
+  },
+
+  thud() {
+    if (!ready() || !throttle('thud', 60)) return
+    tone(110, 0.25, { to: 40, gain: 0.45 })
+    noise(0.18, { filter: 'lowpass', freq: 1200, to: 200, gain: 0.35 })
+  },
+
+  charge(progress: number) {
+    if (!ready() || !throttle('charge', 90)) return
+    tone(220 + progress * 420, 0.08, { gain: 0.06 + progress * 0.05, type: 'triangle' })
+  },
+
+  plane() {
+    if (!ready()) return
+    noise(0.3, { filter: 'bandpass', freq: 1800, to: 900, q: 2, gain: 0.18, attack: 0.02 })
+    tone(900, 0.12, { to: 1500, gain: 0.08, type: 'triangle' })
+  },
+
+  snip() {
+    if (!ready() || !throttle('snip', 50)) return
+    const t = now()
+    noise(0.03, { at: t, filter: 'highpass', freq: 5000, gain: 0.25 })
+    tone(2600, 0.04, { at: t, to: 1800, gain: 0.12, type: 'square', lowpass: 6000 })
+    noise(0.03, { at: t + 0.06, filter: 'highpass', freq: 5500, gain: 0.25 })
+  },
+
+  trapSnap() {
+    if (!ready()) return
+    const t = now()
+    noise(0.05, { at: t, filter: 'highpass', freq: 3500, gain: 0.5 })
+    tone(1900, 0.08, { at: t, to: 700, gain: 0.25, type: 'square', lowpass: 5000 })
+    tone(180, 0.2, { at: t, to: 60, gain: 0.35 })
+  },
+
+  starSpawn() {
+    if (!ready()) return
+    const t = now()
+    ;[79, 83, 86, 91].forEach((n, i) => tone(hz(n), 0.3, { at: t + i * 0.07, gain: 0.09, type: 'sine' }))
+  },
+
+  starTaken() {
+    if (!ready()) return
+    const t = now()
+    ;[72, 79, 84, 88, 91, 96].forEach((n, i) => tone(hz(n), 0.35, { at: t + i * 0.05, gain: 0.11, type: 'square', lowpass: 4200 }))
+    noise(0.5, { at: t + 0.1, filter: 'highpass', freq: 6000, gain: 0.1 })
+  },
+
+  ultCutIn() {
+    if (!ready()) return
+    const t = now()
+    noise(0.5, { at: t, filter: 'bandpass', freq: 300, to: 5000, q: 0.9, gain: 0.3, attack: 0.04 })
+    tone(hz(45), 0.7, { at: t + 0.05, gain: 0.35, type: 'sawtooth', lowpass: 900 })
+    tone(hz(57), 0.5, { at: t + 0.12, gain: 0.14, type: 'square', lowpass: 2500 })
+  },
+
   medkitSpawn() {
     if (!ready()) return
     const t = now()

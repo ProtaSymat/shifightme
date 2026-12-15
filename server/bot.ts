@@ -44,14 +44,77 @@ import type {
   RoomState,
   ServerToClientEvents,
 } from '../shared/protocol'
-import { ELEMENTS, MEDKIT, otherSlot, type Element, type Slot } from '../shared/rules'
+import { ELEMENTS, MEDKIT, STAR, otherSlot, type BotLevel, type Element, type Slot } from '../shared/rules'
+import {
+  PEBBLE,
+  PLANE,
+  ROCK,
+  STONE_THROW,
+  TRAP,
+  overlaps,
+  planeTip,
+  propBox,
+  stepProp,
+  toPropState,
+  trapArmed,
+  trapCatches,
+  type LiveProp,
+} from '../shared/specials'
 
 const TICK_MS = 1000 / 60
 const SNAPSHOT_INTERVAL_MS = 33
-const ATTACK_CHANCE = 0.06
-const ULT_CHANCE = 0.01
-const SHIELD_CHANCE = 0.4
-const GRAB_CHANCE = 0.012
+
+interface Skill {
+  reactMs: number
+  attack: number
+  ult: number
+  shield: number
+  airShield: boolean
+  grab: number
+  shieldGrab: number
+  special: number
+  recover: number
+  dodgeTraps: boolean
+  speed: number
+  mash: number
+  attackCooldown: number
+  smartThrows: boolean
+}
+
+const SKILLS: Record<BotLevel, Skill> = {
+  debutant: {
+    reactMs: 330,
+    attack: 0.022,
+    ult: 0.004,
+    shield: 0.12,
+    airShield: false,
+    grab: 0.004,
+    shieldGrab: 0.05,
+    special: 0.006,
+    recover: 0.55,
+    dodgeTraps: false,
+    speed: 0.82,
+    mash: 1.15,
+    attackCooldown: 2.2,
+    smartThrows: false,
+  },
+  expert: {
+    reactMs: 110,
+    attack: 0.11,
+    ult: 0.02,
+    shield: 0.55,
+    airShield: true,
+    grab: 0.018,
+    shieldGrab: 0.35,
+    special: 0.03,
+    recover: 1,
+    dodgeTraps: true,
+    speed: 1,
+    mash: 0.6,
+    attackCooldown: 1.1,
+    smartThrows: true,
+  },
+}
 
 type BotSocket = Socket<ServerToClientEvents, ClientToServerEvents>
 
@@ -59,9 +122,10 @@ export interface BotOptions {
   url: string
   code: string
   name?: string
+  level?: BotLevel
 }
 
-export function startBot({ url, code, name = 'Bot' }: BotOptions): () => void {
+export function startBot({ url, code, name = 'Bot', level = 'debutant' }: BotOptions): () => void {
   const socket: BotSocket = io(url, { transports: ['websocket'], reconnection: false })
   let slot: Slot | null = null
   let fight: BotFight | null = null
@@ -114,7 +178,7 @@ export function startBot({ url, code, name = 'Bot' }: BotOptions): () => void {
     if (state.phase !== 'fight-intro') readyAsked = false
 
     if (state.phase === 'fight' && state.fight) {
-      if (!fight) fight = new BotFight(socket, slot, state)
+      if (!fight) fight = new BotFight(socket, slot, state, SKILLS[level])
       else fight.updateState(state)
     } else if (fight) {
       fight.stop()
@@ -137,6 +201,11 @@ type UltState =
   | { kind: 'slam'; stage: 'shock'; until: number }
   | { kind: 'gust'; castUntil: number }
   | { kind: 'dash'; until: number; hasHit: boolean }
+
+type SpecialState =
+  | { kind: 'charge'; at: number; releaseAt: number }
+  | { kind: 'cast'; until: number }
+  | { kind: 'plane'; at: number; until: number }
 
 type GrabState =
   | { phase: 'reach'; at: number }
@@ -187,21 +256,35 @@ class BotFight {
   private freezeUntil = 0
   private resume: { vx: number; vy: number } | null = null
   private opponent: FighterSnapshot | null = null
+  private seen: { at: number; s: FighterSnapshot }[] = []
+  private special: SpecialState | null = null
+  private specialReadyAt = 0
+  private planeUsed = false
+  private props: LiveProp[] = []
+  private propSeq = 0
+  private trappedUntil = 0
+  private trapImmuneUntil = 0
+  private lastTrapAt = -1e9
+  private starClaimed = 0
+  private recovering: boolean | null = null
   private lastTick = performance.now()
   private lastSnapshotAt = 0
   private readonly loop: NodeJS.Timeout
   private readonly onHit = (hit: HitEvent) => this.applyHit(hit, performance.now())
   private readonly onGrab = (event: GrabEvent) => this.onGrabEvent(event, performance.now())
   private readonly onSnapshot = (s: FighterSnapshot) => {
-    const previous = this.opponent?.action
+    const now = performance.now()
     this.opponent = s
-    if (s.action.startsWith('attack') && previous !== s.action) this.maybeShield(performance.now())
+    this.seen.push({ at: now, s })
+    while (this.seen.length > 2 && now - this.seen[1].at > this.skill.reactMs) this.seen.shift()
   }
+  private lastSeenAction: FighterAction | null = null
 
   constructor(
     private readonly socket: BotSocket,
     private readonly slot: Slot,
     state: RoomState,
+    private readonly skill: Skill,
   ) {
     this.state = state
     this.element = state.fight!.elements[slot]
@@ -242,6 +325,8 @@ class BotFight {
   private step(now: number, dtMs: number) {
     const dt = dtMs / 1000
     this.updateGusts(now, dt)
+    this.updateProps(now, dt)
+    this.watchOpponent(now)
 
     if (this.deadUntil !== null) {
       if (now >= this.deadUntil) this.respawn(now)
@@ -255,6 +340,7 @@ class BotFight {
       this.resume = null
     }
 
+    const trapped = now < this.trappedUntil
     const stunned = now < this.hitstunUntil || now < this.dizzyUntil
     const shielding = this.isShielding(now)
     if (shielding) this.shield -= SHIELD.drainPerSec * dt
@@ -266,53 +352,102 @@ class BotFight {
     } else if (this.ult?.kind === 'slam') {
       this.vx = 0
       if (this.ult.stage === 'falling') this.vy = ULTS.pierre.slamSpeed
+    } else if (trapped) {
+      this.vx = 0
     } else if (stunned) {
       this.vx *= Math.pow(this.grounded ? 0.05 : 0.5, dtMs / 700)
+    } else if (this.special) {
+      this.updateSpecial(now, dtMs)
+    } else if (shielding && !this.grounded) {
+      this.vx = approach(this.vx, 0, (600 * dtMs) / 1000)
     } else if (this.grab || shielding || (this.attack && this.grounded)) {
       this.vx = approach(this.vx, 0, ((this.attack ? 900 : 3000) * dtMs) / 1000)
     } else {
       this.think(now, dtMs)
     }
 
-    if (this.ult?.kind !== 'dash') this.vy += (GRAVITY + this.stats.gravityOffset) * dt
+    const planing = this.special?.kind === 'plane'
+    if (this.ult?.kind !== 'dash' && !planing) this.vy += (GRAVITY + this.stats.gravityOffset) * dt
     this.moveAndCollide(dt, now < this.dropUntil)
     if (this.grounded) this.airJumpsLeft = this.stats.airJumps
-    if (!this.grounded) this.shieldUntil = 0
+    if (this.grounded && !planing) {
+      this.planeUsed = false
+      this.recovering = null
+    }
 
     this.updateAttack(now)
     this.updateGrab(now)
     this.updateUlt(now)
     this.checkMedkit()
+    this.checkStar()
     if (isOutOfBounds(this.x, this.y)) this.die(now)
   }
 
   private isShielding(now: number) {
-    return (now < this.shieldUntil || now < this.shieldStunUntil) && this.grounded && this.deadUntil === null
+    return (now < this.shieldUntil || now < this.shieldStunUntil) && this.deadUntil === null && now >= this.trappedUntil
   }
 
-  private maybeShield(now: number) {
-    const opp = this.opponent
-    if (!opp || !this.grounded || this.attack || this.ult || this.grab || now < this.hitstunUntil) return
+  private view(now: number): FighterSnapshot | null {
+    let pick: FighterSnapshot | null = null
+    for (const e of this.seen) if (now - e.at >= this.skill.reactMs) pick = e.s
+    return pick ?? this.seen[0]?.s ?? null
+  }
+
+  private watchOpponent(now: number) {
+    const opp = this.view(now)
+    if (!opp) return
+    const previous = this.lastSeenAction
+    this.lastSeenAction = opp.action
+    const threat = (opp.action.startsWith('attack') || opp.action === 'ult' || opp.action === 'plane') && previous !== opp.action
+    if (threat) this.maybeShield(now, opp)
+    if (!this.grounded && !this.skill.airShield) return
+    for (const p of opp.props ?? []) {
+      if (p.k === 'trap') continue
+      const dx = p.x - this.x
+      const coming = Math.sign(p.vx) === -Math.sign(dx) && Math.abs(dx) < (p.k === 'rock' ? 200 : 140) && Math.abs(p.y - this.y) < 80
+      if (coming && Math.random() < this.skill.shield * 0.25) this.raiseShield(now, 260)
+    }
+  }
+
+  private maybeShield(now: number, opp: FighterSnapshot) {
+    if (!this.grounded && !this.skill.airShield) return
+    if (Math.abs(opp.x - this.x) > 170 || Math.abs(opp.y - this.y) > 80) return
+    if (Math.random() < this.skill.shield) this.raiseShield(now, 300 + Math.random() * 350)
+  }
+
+  private raiseShield(now: number, ms: number) {
+    if (this.attack || this.ult || this.grab || this.special || now < this.hitstunUntil || now < this.trappedUntil) return
     if (now < this.dizzyUntil || this.shield < SHIELD.minToRaise + 10) return
-    if (Math.abs(opp.x - this.x) > 150 || Math.abs(opp.y - this.y) > 70) return
-    if (Math.random() < SHIELD_CHANCE) this.shieldUntil = now + 350 + Math.random() * 350
+    this.shieldUntil = Math.max(this.shieldUntil, now + ms)
   }
 
   private think(now: number, dtMs: number) {
     const stageLeft = STAGE.x - STAGE.width / 2
     const stageRight = STAGE.x + STAGE.width / 2
-    const opp = this.opponent
+    const opp = this.view(now)
+    const skill = this.skill
     let dir = 0
 
     const offStage = this.x < stageLeft + 10 || this.x > stageRight - 10
     if (offStage && !this.grounded) {
+      if (this.recovering === null) this.recovering = Math.random() < skill.recover
       dir = this.x < STAGE.x ? 1 : -1
-      if (this.vy > 0 && this.y > STAGE_TOP - 120 && this.airJumpsLeft > 0) this.jump()
+      if (this.recovering) {
+        const edgeGap = this.x < STAGE.x ? stageLeft - this.x : this.x - stageRight
+        if (this.vy > 0 && this.y > STAGE_TOP - 120 && this.airJumpsLeft > 0) this.jump()
+        else if (this.element === 'feuille' && this.canSpecial(now) && this.airJumpsLeft === 0 && edgeGap > 60 && this.y > STAGE_TOP - 200) {
+          this.facing = dir as 1 | -1
+          this.startSpecial(now, false)
+          return
+        }
+      } else if (Math.random() < 0.5) dir = 0
+    } else if (this.wantsStar()) {
+      this.goTo(now, this.state.fight!.star!)
+      dir = Math.abs(this.state.fight!.star!.x - this.x) > 10 ? Math.sign(this.state.fight!.star!.x - this.x) : 0
     } else if (this.wantsMedkit()) {
       const kit = this.state.fight!.medkit!
+      this.goTo(now, kit)
       dir = Math.abs(kit.x - this.x) > 10 ? Math.sign(kit.x - this.x) : 0
-      if (kit.y < this.y - 60 && this.grounded && Math.random() < 0.08) this.jump()
-      if (kit.y > this.y + 60 && this.grounded && this.y + this.stats.height / 2 < STAGE_TOP - 4) this.dropUntil = now + 250
     } else if (opp && opp.action !== 'dead') {
       const dx = opp.x - this.x
       const dy = opp.y - this.y
@@ -335,7 +470,7 @@ class BotFight {
       const close = Math.abs(dx) <= reach && Math.abs(dy) < 60
       const grabbable = opp.action !== 'invincible' && opp.action !== 'hitstun' && opp.grounded && this.grounded
       if (grabbable && Math.abs(dx) < this.stats.width / 2 + oppWidth / 2 + GRAB.range - 6 && Math.abs(dy) < 40) {
-        const chance = opp.action === 'shield' ? 0.25 : GRAB_CHANCE
+        const chance = opp.action === 'shield' || opp.action === 'trapped' ? skill.shieldGrab : skill.grab
         if (!this.ult && !this.attack && Math.random() < chance) {
           this.grab = { phase: 'reach', at: now }
           this.vx *= 0.3
@@ -343,21 +478,209 @@ class BotFight {
         }
       }
       if (canBeHit && close && now >= this.attackReadyAt && !this.ult && opp.action !== 'shield') {
-        if (Math.random() < ATTACK_CHANCE) this.startAttack(now, this.grounded && Math.random() < 0.25 ? 'down' : 'side')
+        const chance = opp.action === 'trapped' ? skill.attack * 3 : skill.attack
+        if (Math.random() < chance) this.startAttack(now, this.grounded && Math.random() < 0.25 ? 'down' : 'side')
       }
       if (canBeHit && now >= this.attackReadyAt && !this.ult && Math.abs(dx) < 50) {
-        if (dy < -40 && dy > -140 && Math.random() < ATTACK_CHANCE) this.startAttack(now, 'up')
-        if (dy > 40 && dy < 140 && !this.grounded && Math.random() < ATTACK_CHANCE) this.startAttack(now, 'downAir')
+        if (dy < -40 && dy > -140 && Math.random() < skill.attack) this.startAttack(now, 'up')
+        if (dy > 40 && dy < 140 && !this.grounded && Math.random() < skill.attack) this.startAttack(now, 'downAir')
       }
-      if (canBeHit && opp.damage >= 50 && Math.abs(dx) < 260 && Math.abs(dy) < 80 && Math.random() < ULT_CHANCE) {
+      if (canBeHit && !this.attack && !this.ult && this.canSpecial(now) && Math.random() < skill.special) {
+        if (this.trySpecial(now, opp, dx, dy)) return
+      }
+      if (canBeHit && opp.damage >= 50 && Math.abs(dx) < 260 && Math.abs(dy) < 80 && Math.random() < skill.ult) {
         this.requestUlt()
       }
+      if (skill.dodgeTraps && this.grounded && dir !== 0 && this.trapAhead(opp, dir)) this.jump()
     } else {
       dir = Math.abs(this.x - STAGE.x) > 60 ? Math.sign(STAGE.x - this.x) : 0
     }
 
     const accel = this.grounded ? this.stats.groundAccel : this.stats.airAccel
-    this.vx = approach(this.vx, dir * this.stats.runSpeed, (accel * dtMs) / 1000)
+    this.vx = approach(this.vx, dir * this.stats.runSpeed * skill.speed, (accel * dtMs) / 1000)
+  }
+
+  private goTo(now: number, spot: { x: number; y: number }) {
+    if (spot.y < this.y - 60 && this.grounded && Math.random() < 0.08) this.jump()
+    if (spot.y > this.y + 60 && this.grounded && this.y + this.stats.height / 2 < STAGE_TOP - 4) this.dropUntil = now + 250
+  }
+
+  private trapAhead(opp: FighterSnapshot, dir: number) {
+    const feet = this.y + this.stats.height / 2
+    return (opp.props ?? []).some((p) => {
+      if (p.k !== 'trap' || p.vy !== 0) return false
+      const ahead = (p.x - this.x) * dir
+      return ahead > 0 && ahead < 70 + Math.abs(this.vx) * 0.15 && Math.abs(p.y - feet) < 24
+    })
+  }
+
+  private canSpecial(now: number) {
+    return now >= this.specialReadyAt && !this.special && !(this.element === 'feuille' && this.planeUsed)
+  }
+
+  private trySpecial(now: number, opp: FighterSnapshot, dx: number, dy: number) {
+    const dist = Math.abs(dx)
+    if (this.element === 'pierre') {
+      if (Math.abs(dy) > 70) return false
+      if (dist > 330 && dist < 460 && opp.action !== 'shield') {
+        this.special = { kind: 'charge', at: now, releaseAt: now + STONE_THROW.chargeMs }
+        return true
+      }
+      if (dist > 110 && dist < 320) {
+        this.special = { kind: 'charge', at: now, releaseAt: now + 40 + Math.random() * 80 }
+        return true
+      }
+      return false
+    }
+    if (this.element === 'feuille') {
+      if (dist < 110 || dist > 380 || Math.abs(dy) > 60) return false
+      this.startSpecial(now, this.grounded)
+      return true
+    }
+    if (!this.grounded) return false
+    const approaching = Math.sign(opp.vx) === -Math.sign(dx) && Math.abs(opp.vx) > 80
+    const nearEdge = Math.abs(this.x - STAGE.x) > STAGE.width / 2 - 200
+    if ((approaching && dist > 120 && dist < 380) || (nearEdge && dist < 300) || Math.random() < 0.15) {
+      this.startSpecial(now, true)
+      return true
+    }
+    return false
+  }
+
+  private startSpecial(now: number, grounded: boolean) {
+    this.shieldUntil = 0
+    if (this.element === 'feuille') {
+      this.planeUsed = true
+      this.special = { kind: 'plane', at: now, until: now + PLANE.durationMs }
+      this.vx = this.facing * PLANE.speed
+      this.vy = grounded ? -PLANE.liftOff : Math.min(this.vy, -PLANE.liftOff * 0.5)
+      return
+    }
+    if (this.element === 'ciseaux') {
+      const traps = this.props.filter((p) => p.k === 'trap')
+      if (traps.length >= TRAP.max) this.props = this.props.filter((p) => p !== traps[0])
+      this.props.push({
+        id: ++this.propSeq,
+        k: 'trap',
+        x: this.x + this.facing * (this.stats.width / 2 + 8),
+        y: this.y + this.stats.height / 2 - TRAP.height / 2 - 2,
+        vx: 0,
+        vy: 1,
+        bornAt: now,
+        landedAt: null,
+        hasHit: false,
+      })
+      this.special = { kind: 'cast', until: now + TRAP.castMs }
+      this.specialReadyAt = now + TRAP.cooldownMs * (this.skill.attackCooldown > 1.5 ? 2.5 : 1.5)
+      this.vx *= 0.4
+    }
+  }
+
+  private updateSpecial(now: number, dtMs: number) {
+    const sp = this.special!
+    if (sp.kind === 'cast') {
+      this.vx = approach(this.vx, 0, (900 * dtMs) / 1000)
+      if (now >= sp.until) this.special = null
+      return
+    }
+    if (sp.kind === 'charge') {
+      this.vx = approach(this.vx, 0, (1500 * dtMs) / 1000)
+      const opp = this.opponent
+      if (opp) this.facing = opp.x >= this.x ? 1 : -1
+      const held = now - sp.at
+      if (held >= STONE_THROW.chargeMs) this.throwStone(now, 'rock')
+      else if (now >= sp.releaseAt) this.throwStone(now, 'pebble')
+      return
+    }
+    const stageLeft = STAGE.x - STAGE.width / 2
+    const stageRight = STAGE.x + STAGE.width / 2
+    const off = this.x < stageLeft || this.x > stageRight
+    const opp = this.opponent
+    let target: number = PLANE.fall
+    if (off && this.y > STAGE_TOP - 60) target = PLANE.climb
+    else if (opp && !off && opp.y > this.y + 30) target = PLANE.dive * 0.5
+    this.vy = approach(this.vy, target, (PLANE.steer * dtMs) / 1000)
+    this.vx = approach(this.vx, this.facing * PLANE.speed, (900 * dtMs) / 1000)
+    const tip = planeTip(this.x, this.y, this.facing, this.stats.width, this.stats.height)
+    if (this.touches(tip)) {
+      this.sendHit(PLANE.damage, PLANE.power, this.facing, -0.45, 'special')
+      this.endPlane(now)
+      this.resume = { vx: -this.facing * 160, vy: -260 }
+      return
+    }
+    if (now >= sp.until || (this.grounded && now - sp.at > 120)) this.endPlane(now)
+  }
+
+  private endPlane(now: number) {
+    this.special = null
+    this.vx *= 0.6
+    this.specialReadyAt = now + PLANE.cooldownMs
+  }
+
+  private throwStone(now: number, kind: 'pebble' | 'rock') {
+    const big = kind === 'rock'
+    const spec = big ? ROCK : PEBBLE
+    this.special = { kind: 'cast', until: now + STONE_THROW.castMs }
+    this.specialReadyAt = now + spec.cooldownMs * (this.skill.attackCooldown > 1.5 ? 1.8 : 1)
+    if (!big && this.props.filter((p) => p.k === 'pebble').length >= PEBBLE.maxInFlight) return
+    const { width: w, height: h } = this.stats
+    this.props.push({
+      id: ++this.propSeq,
+      k: kind,
+      x: this.x + this.facing * (w / 2 + (big ? 4 : 8)),
+      y: this.y - h * (big ? 0.55 : 0.2),
+      vx: this.facing * spec.vx,
+      vy: spec.vy,
+      bornAt: now,
+      landedAt: null,
+      hasHit: false,
+    })
+  }
+
+  private cancelSpecial(now: number) {
+    if (this.special?.kind === 'plane') this.specialReadyAt = now + PLANE.cooldownMs
+    this.special = null
+  }
+
+  private updateProps(now: number, dt: number) {
+    const opp = this.opponent
+    this.props = this.props.filter((p) => {
+      const life = p.k === 'trap' ? TRAP.lifeMs : p.k === 'rock' ? ROCK.lifeMs : PEBBLE.lifeMs
+      if (now - p.bornAt > life) return false
+      const step = stepProp(p, dt)
+      if (step === 'gone') return false
+      if (step === 'landed') p.landedAt = now
+      if (!opp || !this.canHitOpponent()) return true
+      const target = hurtBox(this.opponentElement, opp.x, opp.y)
+      if (p.k === 'trap') {
+        const ready = trapArmed(p, now) && opp.grounded && now - this.lastTrapAt > TRAP.holdMs + TRAP.immuneMs
+        if (!ready || opp.action === 'grabbed' || !trapCatches(p, target)) return true
+        this.lastTrapAt = now
+        this.sendHit(TRAP.damage, 0, 0, 0, 'trap')
+        return false
+      }
+      if (!overlaps(propBox(p), target)) return true
+      const spec = p.k === 'rock' ? ROCK : PEBBLE
+      this.sendHit(spec.damage, spec.power, Math.sign(p.vx) || this.facing, p.k === 'rock' ? -0.6 : -0.35, 'special')
+      return false
+    })
+  }
+
+  private wantsStar() {
+    const star = this.state.fight?.star
+    const ults = this.state.fight?.ultsLeft[this.slot] ?? STAR.maxUlts
+    if (!star || star.id === this.starClaimed || ults >= STAR.maxUlts) return false
+    return this.skill.recover >= 1 || Math.abs(star.x - this.x) < 350
+  }
+
+  private checkStar() {
+    const star = this.state.fight?.star
+    const ults = this.state.fight?.ultsLeft[this.slot] ?? STAR.maxUlts
+    if (!star || star.id === this.starClaimed || ults >= STAR.maxUlts) return
+    const box = { x: star.x - STAR.width / 2, y: star.y - STAR.height / 2, width: STAR.width, height: STAR.height }
+    if (!boxesOverlap(box, hurtBox(this.element, this.x, this.y))) return
+    this.starClaimed = star.id
+    this.socket.timeout(2000).emit('fight:star', { id: star.id }, () => {})
   }
 
   private jump() {
@@ -411,7 +734,7 @@ class BotFight {
   private startAttack(now: number, dir: AttackDir) {
     const spec = moveSpec(this.element, dir)
     this.attack = { at: now, until: now + spec.durationMs, hasHit: false, dir }
-    this.attackReadyAt = now + this.stats.attack.cooldownMs * 1.5
+    this.attackReadyAt = now + this.stats.attack.cooldownMs * this.skill.attackCooldown
     if (dir === 'side') {
       const lunge = this.grounded ? ATTACK_LUNGE : ATTACK_LUNGE * 0.5
       const max = this.stats.runSpeed * 1.25
@@ -483,7 +806,10 @@ class BotFight {
       }
       const towardEdge = this.x < STAGE.x ? -1 : 1
       const r = Math.random()
-      const dirName: ThrowDir = r < 0.15 ? 'up' : r < 0.25 ? 'down' : towardEdge === this.facing ? 'forward' : 'back'
+      const dirs: ThrowDir[] = ['forward', 'back', 'up', 'down']
+      const dirName: ThrowDir = !this.skill.smartThrows
+        ? dirs[Math.floor(r * dirs.length)]
+        : r < 0.15 ? 'up' : r < 0.25 ? 'down' : towardEdge === this.facing ? 'forward' : 'back'
       this.grab = { phase: 'windup', dir: dirName, at: now }
     } else if (grab.phase === 'windup') {
       if (now - grab.at < THROW_WINDUP_MS[grab.dir]) return
@@ -513,14 +839,16 @@ class BotFight {
     this.ult = null
     this.attack = null
     this.grab = null
+    this.cancelSpecial(now)
     this.shieldUntil = 0
     this.dizzyUntil = 0
     this.hitstunUntil = 0
+    this.trappedUntil = 0
     this.freezeUntil = 0
     this.resume = null
     this.vx = 0
     this.vy = 0
-    this.grabbed = { until: now + grabHoldMs(this.damage) * (0.6 + Math.random() * 0.3), nextMashAt: now }
+    this.grabbed = { until: now + grabHoldMs(this.damage) * (0.6 + Math.random() * 0.3) * this.skill.mash, nextMashAt: now }
   }
 
   private updateGrabbed(now: number) {
@@ -552,7 +880,8 @@ class BotFight {
     this.ultPending = true
     this.socket.timeout(2000).emit('fight:ult', (err, res) => {
       this.ultPending = false
-      const free = !this.grabbed && this.deadUntil === null && performance.now() >= this.hitstunUntil
+      const t = performance.now()
+      const free = !this.grabbed && this.deadUntil === null && t >= this.hitstunUntil && t >= this.trappedUntil
       if (!err && res.ok && free) this.startUlt(performance.now())
     })
   }
@@ -560,6 +889,7 @@ class BotFight {
   private startUlt(now: number) {
     this.attack = null
     this.grab = null
+    this.cancelSpecial(now)
     this.shieldUntil = 0
     if (this.element === 'pierre') this.ult = { kind: 'slam', stage: 'falling' }
     if (this.element === 'feuille') {
@@ -627,6 +957,7 @@ class BotFight {
   private sendHit(damage: number, power: number, dirX: number, dirY: number, kind: HitKind) {
     this.socket.emit('fight:hit', { damage, power, dirX, dirY, kind })
     if (kind === 'throw' || kind === 'pummel') return
+    if (kind === 'trap' || (kind === 'special' && this.element === 'pierre')) return
     const shielded = this.opponent?.action === 'shield'
     this.freeze(performance.now(), hitstopMs(damage) * (shielded ? 0.6 : 1))
   }
@@ -638,6 +969,18 @@ class BotFight {
 
   private applyHit(hit: HitEvent, now: number) {
     if (this.deadUntil !== null || now < this.invincibleUntil) return
+    if (hit.kind === 'trap') {
+      if (this.grabbed || now < this.trapImmuneUntil) return
+      this.damage += hit.damage
+      this.trappedUntil = now + TRAP.holdMs
+      this.trapImmuneUntil = now + TRAP.holdMs + TRAP.immuneMs
+      this.cancelSpecial(now)
+      this.attack = null
+      this.shieldUntil = 0
+      if (this.grab?.phase === 'reach') this.grab = null
+      this.vx = 0
+      return
+    }
     if (hit.kind === 'pummel') {
       this.damage += hit.damage
       return
@@ -663,6 +1006,8 @@ class BotFight {
     if (hit.dirY > 0 && this.grounded) hit = { ...hit, dirY: -0.7 }
     if (this.grab?.phase === 'hold' || this.grab?.phase === 'windup') this.socket.emit('fight:grab', { type: 'release' })
     this.grab = null
+    this.cancelSpecial(now)
+    this.trappedUntil = 0
     this.damage += hit.damage
     const len = Math.hypot(hit.dirX, hit.dirY) || 1
     const speed = knockbackSpeed(hit.power, this.damage, this.stats.weight)
@@ -683,6 +1028,8 @@ class BotFight {
     this.ult = null
     this.attack = null
     this.grab = null
+    this.cancelSpecial(now)
+    this.trappedUntil = 0
     this.deadUntil = now + RESPAWN_DELAY_MS
   }
 
@@ -708,7 +1055,10 @@ class BotFight {
     else if (this.grabbed) action = 'grabbed'
     else if (now < this.hitstunUntil) action = 'hitstun'
     else if (now < this.dizzyUntil) action = 'dizzy'
+    else if (now < this.trappedUntil) action = 'trapped'
     else if (this.ult) action = 'ult'
+    else if (this.special?.kind === 'plane') action = 'plane'
+    else if (this.special) action = 'special'
     else if (this.attack) action = this.attack.dir === 'up' ? 'attackUp' : this.attack.dir === 'side' ? 'attack' : 'attackDown'
     else if (this.grab?.phase === 'reach') action = 'grab'
     else if (this.grab?.phase === 'hold') action = now - this.grab.pummelAt < 180 ? 'pummel' : 'hold'
@@ -727,6 +1077,8 @@ class BotFight {
       grounded: this.grounded,
       shield: Math.round((Math.max(0, this.shield) / SHIELD.max) * 100) / 100,
       grip: Math.round(this.grip(now) * 100) / 100,
+      charge: this.special?.kind === 'charge' ? Math.round(Math.min(1, (now - this.special.at) / STONE_THROW.chargeMs) * 100) / 100 : 0,
+      props: this.props.map(toPropState),
     }
   }
 

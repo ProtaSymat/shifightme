@@ -4,8 +4,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import { Server, type Socket } from 'socket.io'
-import type { ClientToServerEvents, HitEvent, HitKind, ServerToClientEvents } from '../shared/protocol'
-import { isElement, otherSlot, type Slot } from '../shared/rules'
+import type { ClientToServerEvents, FighterSnapshot, HitEvent, HitKind, PropKind, ServerToClientEvents } from '../shared/protocol'
+import { isBotLevel, isElement, otherSlot, type Slot } from '../shared/rules'
 import { startBot } from './bot'
 import { Room, defaultHooks } from './room'
 
@@ -39,6 +39,8 @@ if (IS_PROD && existsSync(clientDist)) {
 
 const rooms = new Map<string, Room>()
 const pendingRemovals = new Map<string, NodeJS.Timeout>()
+const botCalls = new Map<string, number>()
+const BOT_CALL_COOLDOWN_MS = 4000
 
 const removalKey = (code: string, slot: Slot) => `${code}:${slot}`
 
@@ -59,6 +61,7 @@ function deleteRoomIfEmpty(room: Room) {
   if (!room.isEmpty) return
   room.dispose()
   rooms.delete(room.code)
+  botCalls.delete(room.code)
 }
 
 function randomCode(): string {
@@ -101,7 +104,7 @@ function fightContext(socket: GameSocket) {
 function sanitizeHit(hit: HitEvent): HitEvent | null {
   const nums = [hit?.damage, hit?.dirX, hit?.dirY, hit?.power]
   if (!nums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null
-  const kinds: HitKind[] = ['hit', 'ult', 'pummel', 'throw']
+  const kinds: HitKind[] = ['hit', 'ult', 'pummel', 'throw', 'special', 'trap']
   return {
     damage: Math.min(Math.max(hit.damage, 0), 40),
     dirX: hit.dirX,
@@ -109,6 +112,19 @@ function sanitizeHit(hit: HitEvent): HitEvent | null {
     power: Math.min(Math.max(hit.power, 0), 1500),
     kind: kinds.includes(hit.kind) ? hit.kind : 'hit',
   }
+}
+
+const PROP_KINDS: PropKind[] = ['pebble', 'rock', 'trap']
+
+function sanitizeSnapshot(s: FighterSnapshot): FighterSnapshot | null {
+  if (!s || typeof s !== 'object' || !Number.isFinite(s.x) || !Number.isFinite(s.y)) return null
+  const props = Array.isArray(s.props)
+    ? s.props
+        .filter((p) => p && PROP_KINDS.includes(p.k) && [p.id, p.x, p.y, p.vx, p.vy].every(Number.isFinite))
+        .slice(0, 12)
+        .map((p) => ({ id: p.id, k: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy }))
+    : []
+  return { ...s, charge: Number.isFinite(s.charge) ? s.charge : 0, props }
 }
 
 io.on('connection', (socket: GameSocket) => {
@@ -142,11 +158,15 @@ io.on('connection', (socket: GameSocket) => {
 
   socket.on('room:leave', () => leave(socket))
 
-  socket.on('room:add-bot', (ack) => {
-    if (IS_PROD) return ack({ ok: false, error: 'Les bots sont désactivés en production.' })
+  socket.on('room:add-bot', (payload, ack) => {
+    if (typeof ack !== 'function') return
     const room = socket.data.code ? rooms.get(socket.data.code) : undefined
-    if (!room || room.currentPhase !== 'waiting') return ack({ ok: false, error: 'La room doit attendre un joueur.' })
-    startBot({ url: `http://localhost:${PORT}`, code: room.code })
+    if (!room || room.currentPhase !== 'waiting' || !room.isEmptySeat) return ack({ ok: false, error: 'La room doit attendre un joueur.' })
+    const lastCall = botCalls.get(room.code) ?? 0
+    if (Date.now() - lastCall < BOT_CALL_COOLDOWN_MS) return ack({ ok: false, error: 'Un bot arrive déjà !' })
+    botCalls.set(room.code, Date.now())
+    const level = isBotLevel(payload?.level) ? payload.level : 'debutant'
+    startBot({ url: `http://localhost:${PORT}`, code: room.code, level, name: level === 'expert' ? 'Bot Expert' : 'Bot Débutant' })
     ack({ ok: true })
   })
 
@@ -165,7 +185,8 @@ io.on('connection', (socket: GameSocket) => {
 
   socket.on('fight:snapshot', (snapshot) => {
     const ctx = fightContext(socket)
-    if (ctx) socket.to(ctx.room.code).volatile.emit('fight:snapshot', snapshot)
+    const clean = sanitizeSnapshot(snapshot)
+    if (ctx && clean) socket.to(ctx.room.code).volatile.emit('fight:snapshot', clean)
   })
 
   socket.on('fight:hit', (hit) => {
@@ -187,6 +208,14 @@ io.on('connection', (socket: GameSocket) => {
     const res = ctx.room.claimMedkit(ctx.slot, Number(payload?.id))
     if (res.ok) io.to(ctx.room.code).emit('fight:healed', { slot: ctx.slot, amount: res.amount })
     ack(res.ok ? { ok: true } : res)
+  })
+
+  socket.on('fight:star', (payload, ack) => {
+    const ctx = fightContext(socket)
+    if (!ctx) return ack({ ok: false, error: 'Pas de combat en cours.' })
+    const res = ctx.room.claimStar(ctx.slot, Number(payload?.id))
+    if (res.ok) io.to(ctx.room.code).emit('fight:starred', { slot: ctx.slot })
+    ack(res)
   })
 
   socket.on('fight:ult', (ack) => {

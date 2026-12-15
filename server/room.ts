@@ -9,6 +9,7 @@ import {
   GAME_END_DELAY_MS,
   MEDKIT,
   REVEAL_DURATION_MS,
+  STAR,
   RPS_WINS_TO_TAKE_BONUS,
   otherSlot,
   resolveRps,
@@ -17,6 +18,9 @@ import {
 } from '../shared/rules'
 
 const KO_DEBOUNCE_MS = 1500
+
+type PickupKind = 'medkit' | 'star'
+const PICKUPS = { medkit: MEDKIT, star: STAR } as const
 
 interface Player {
   slot: Slot
@@ -57,12 +61,16 @@ export class Room {
   private fight: FightState | null = null
   private winner: Slot | null = null
   private cancelTimer: (() => void) | null = null
-  private cancelMedkit: (() => void) | null = null
-  private medkitSeq = 0
+  private cancelPickup: Record<PickupKind, (() => void) | null> = { medkit: null, star: null }
+  private pickupSeq = 0
 
   constructor(code: string, hooks: RoomHooks) {
     this.code = code
     this.hooks = hooks
+  }
+
+  get isEmptySeat(): boolean {
+    return this.players.some((p) => p === null)
   }
 
   get isEmpty(): boolean {
@@ -143,7 +151,8 @@ export class Room {
     if (this.players.every((p) => p?.fightReady)) {
       this.setTimer(() => {
         this.phase = 'fight'
-        this.scheduleMedkit(MEDKIT.firstDelayMs)
+        this.schedulePickup('medkit', MEDKIT.firstDelayMs)
+        this.schedulePickup('star', STAR.firstDelayMs)
         this.changed()
       }, FIGHT_COUNTDOWN_MS)
     }
@@ -169,7 +178,7 @@ export class Room {
     this.fight.stocks[slot] = Math.max(0, this.fight.stocks[slot] - 1)
     if (this.fight.stocks[slot] === 0) {
       this.winner = otherSlot(slot)
-      this.stopMedkits()
+      this.stopPickups()
       this.setTimer(() => {
         this.phase = 'over'
         this.changed()
@@ -179,14 +188,20 @@ export class Room {
   }
 
   claimMedkit(slot: Slot, id: number): Result<{ amount: number }> {
-    if (this.phase !== 'fight' || !this.fight || !this.players[slot] || this.winner !== null) {
-      return { ok: false, error: 'Pas de combat en cours.' }
-    }
-    if (this.fight.medkit?.id !== id) return { ok: false, error: 'Trop tard !' }
-    this.fight.medkit = null
-    this.scheduleMedkit(MEDKIT.nextDelayMs)
-    this.changed()
+    if (!this.canClaim(slot)) return { ok: false, error: 'Pas de combat en cours.' }
+    if (this.fight!.medkit?.id !== id) return { ok: false, error: 'Trop tard !' }
+    this.takePickup('medkit')
     return { ok: true, amount: MEDKIT.heal }
+  }
+
+  claimStar(slot: Slot, id: number): Result {
+    if (!this.canClaim(slot)) return { ok: false, error: 'Pas de combat en cours.' }
+    const fight = this.fight!
+    if (fight.star?.id !== id) return { ok: false, error: 'Trop tard !' }
+    if (fight.ultsLeft[slot] >= STAR.maxUlts) return { ok: false, error: 'Ult déjà au maximum.' }
+    fight.ultsLeft[slot] += 1
+    this.takePickup('star')
+    return { ok: true }
   }
 
   requestRematch(slot: Slot): void {
@@ -225,6 +240,7 @@ export class Room {
             stocks: [...this.fight.stocks],
             ultsLeft: [...this.fight.ultsLeft],
             medkit: this.fight.medkit ? { ...this.fight.medkit } : null,
+            star: this.fight.star ? { ...this.fight.star } : null,
           }
         : null,
       winner: this.winner,
@@ -233,7 +249,7 @@ export class Room {
 
   dispose(): void {
     this.clearTimer()
-    this.stopMedkits()
+    this.stopPickups()
   }
 
   private startMatch(): void {
@@ -242,7 +258,7 @@ export class Room {
   }
 
   private resetMatch(): void {
-    this.stopMedkits()
+    this.stopPickups()
     this.round = 1
     this.history = []
     this.fight = null
@@ -287,34 +303,51 @@ export class Room {
       bonusSlot,
       decorSeed: Math.floor(Math.random() * 2 ** 31),
       medkit: null,
+      star: null,
     }
     for (const p of this.players) if (p) p.fightReady = false
     this.phase = 'fight-intro'
     this.changed()
   }
 
-  private scheduleMedkit([min, max]: readonly [number, number]): void {
-    this.cancelMedkit?.()
-    this.cancelMedkit = this.hooks.schedule(() => this.spawnMedkit(), min + Math.random() * (max - min))
+  private canClaim(slot: Slot) {
+    return this.phase === 'fight' && !!this.fight && !!this.players[slot] && this.winner === null
   }
 
-  private spawnMedkit(): void {
-    if (this.phase !== 'fight' || !this.fight || this.winner !== null) return
-    const id = ++this.medkitSeq
-    this.fight.medkit = { id, ...medkitSpot(Math.random, MEDKIT.height) }
-    this.cancelMedkit = this.hooks.schedule(() => {
-      if (this.fight?.medkit?.id !== id) return
-      this.fight.medkit = null
-      this.scheduleMedkit(MEDKIT.nextDelayMs)
-      this.changed()
-    }, MEDKIT.lifeMs)
+  private takePickup(kind: PickupKind): void {
+    this.fight![kind] = null
+    this.schedulePickup(kind, PICKUPS[kind].nextDelayMs)
     this.changed()
   }
 
-  private stopMedkits(): void {
-    this.cancelMedkit?.()
-    this.cancelMedkit = null
-    if (this.fight) this.fight.medkit = null
+  private schedulePickup(kind: PickupKind, [min, max]: readonly [number, number]): void {
+    this.cancelPickup[kind]?.()
+    this.cancelPickup[kind] = this.hooks.schedule(() => this.spawnPickup(kind), min + Math.random() * (max - min))
+  }
+
+  private spawnPickup(kind: PickupKind): void {
+    if (this.phase !== 'fight' || !this.fight || this.winner !== null) return
+    const spec = PICKUPS[kind]
+    const id = ++this.pickupSeq
+    const other = this.fight[kind === 'medkit' ? 'star' : 'medkit']
+    let spot = medkitSpot(Math.random, spec.height)
+    for (let i = 0; i < 4 && other && Math.abs(spot.x - other.x) < 120; i++) spot = medkitSpot(Math.random, spec.height)
+    this.fight[kind] = { id, ...spot }
+    this.cancelPickup[kind] = this.hooks.schedule(() => {
+      if (this.fight?.[kind]?.id !== id) return
+      this.fight[kind] = null
+      this.schedulePickup(kind, spec.nextDelayMs)
+      this.changed()
+    }, spec.lifeMs)
+    this.changed()
+  }
+
+  private stopPickups(): void {
+    for (const kind of ['medkit', 'star'] as const) {
+      this.cancelPickup[kind]?.()
+      this.cancelPickup[kind] = null
+      if (this.fight) this.fight[kind] = null
+    }
   }
 
   private setTimer(fn: () => void, ms: number): void {

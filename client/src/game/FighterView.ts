@@ -5,7 +5,8 @@ import { quality } from './quality'
 import { IS_TOUCH } from '../device'
 import type { FighterAction } from '../../../shared/protocol'
 import type { Element } from '../../../shared/rules'
-import { drawRig, rigLook, type Expression, type Limb, type RigPose } from '../art/fighterRig'
+import { drawClampedTrap, drawHeldRock, drawPaperPlane, drawRig, rigLook, type Expression, type Limb, type RigPose } from '../art/fighterRig'
+import { ROCK } from '../../../shared/specials'
 import { dust } from './effects'
 
 import { SIDE_COLOR, SIDE_CSS } from './colors'
@@ -27,6 +28,7 @@ export interface ViewState {
   actionAt: number
   damage: number
   shield: number
+  charge?: number
   grip?: number
   held?: Element
   blinking: boolean
@@ -366,6 +368,28 @@ export class FighterView {
         expression = 'effort'
         this.ultPose(p, s, now)
         break
+      case 'special':
+        expression = 'effort'
+        this.specialPose(p, s, now)
+        break
+      case 'plane':
+        expression = 'effort'
+        break
+      case 'trapped': {
+        expression = 'scared'
+        p.bx = Math.sin(now / 30) * 2.5
+        p.sy *= 0.94
+        p.rot = Math.sin(now / 70) * 0.06
+        p.hands = [
+          { x: -w * 0.72, y: -h * 0.34 + Math.sin(now / 50) * 4 },
+          { x: w * 0.68, y: -h * 0.4 + Math.cos(now / 50) * 4 },
+        ]
+        p.feet = [
+          { x: -w * 0.1, y: footY },
+          { x: w * 0.12, y: footY },
+        ]
+        break
+      }
       default:
         if (this.celebrating) {
           expression = 'happy'
@@ -510,6 +534,38 @@ export class FighterView {
     ]
     p.sy = 1.08
     if (u > 0.2) p.smear = { from, to: p.feet[1], alpha: 0.85 * (1 - Phaser.Math.Clamp((u - 0.45) / 0.55, 0, 1)) }
+  }
+
+  private specialPose(p: RigPose, s: ViewState, now: number) {
+    const { w, h } = this
+    const charge = s.charge ?? 0
+    if (this.element === 'pierre') {
+      if (charge > 0) {
+        const shake = charge >= 1 ? Math.sin(now / 25) * 1.5 : 0
+        p.by += h * 0.05 * charge
+        p.sx *= 1 + 0.06 * charge
+        p.sy *= 1 - 0.05 * charge
+        p.bx += shake
+        p.hands = [
+          { x: -w * 0.26, y: -h * 0.72 },
+          { x: w * 0.26, y: -h * 0.74 },
+        ]
+      } else {
+        p.rot = 0.14
+        p.hands = [
+          { x: -w * 0.5, y: h * 0.05 },
+          { x: w * 0.82, y: -h * 0.18 },
+        ]
+      }
+    } else if (this.element === 'ciseaux') {
+      p.rot = 0.28
+      p.by += h * 0.1
+      p.sy *= 0.9
+      p.hands = [
+        { x: -w * 0.4, y: h * 0.1 },
+        { x: w * 0.72, y: h * 0.42 },
+      ]
+    }
   }
 
   private ultPose(p: RigPose, s: ViewState, now: number) {
@@ -666,7 +722,7 @@ export class FighterView {
     const speed = Math.hypot(s.vx, s.vy)
     const striking = s.action.startsWith('attack') && now - s.actionAt < FIGHTER_STATS[this.element].attack.durationMs * 0.6
     const ghosts = quality.level === 2 ? 6 : quality.level === 1 ? 3 : 0
-    if (ghosts > 0 && (speed > 620 || striking)) {
+    if (ghosts > 0 && s.action !== 'plane' && (speed > 620 || striking)) {
       const old = this.trail[this.trail.length - 1]
       let dx = (old.x - s.x) * s.facing
       let dy = old.y - s.y
@@ -686,7 +742,21 @@ export class FighterView {
         ctx.restore()
       }
     }
+    if (s.action === 'plane') {
+      const angle = Phaser.Math.Clamp(Math.atan2(s.vy, Math.max(80, Math.abs(s.vx))), -0.55, 0.65)
+      drawPaperPlane(ctx, w, h, angle, now, pose.expression === 'hurt')
+      this.texture.refresh()
+      return
+    }
     drawRig(ctx, this.element, pose, now)
+    const charge = s.charge ?? 0
+    if (s.action === 'special' && this.element === 'pierre' && charge > 0) {
+      const r = ROCK.radius * (0.55 + 0.45 * charge)
+      const hx = (pose.hands[0].x + pose.hands[1].x) / 2
+      const hy = Math.min(pose.hands[0].y, pose.hands[1].y)
+      drawHeldRock(ctx, hx + (charge >= 1 ? Math.sin(now / 25) * 1.5 : 0), hy - r * 0.7, r)
+    }
+    if (s.action === 'trapped') drawClampedTrap(ctx, h / 2 - 4, w, now)
     this.texture.refresh()
   }
 

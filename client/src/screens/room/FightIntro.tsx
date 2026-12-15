@@ -90,6 +90,9 @@ export function FightIntro({ state, players, onReady: sendReady }: Props) {
               <kbd>↑</kbd>/<kbd>↓</kbd>+<kbd>J</kbd> coup haut / bas
             </li>
             <li>
+              <kbd>I</kbd> spécial
+            </li>
+            <li>
               <kbd>K</kbd> ult
             </li>
             <li>
@@ -136,6 +139,9 @@ function TouchHelp() {
       </li>
       <li>
         <span className="tchip">✋</span> prise, puis joystick : lancer
+      </li>
+      <li>
+        <span className="tchip green">⚡</span> spécial
       </li>
       <li>
         <span className="tchip dark">★</span> ult
@@ -186,6 +192,10 @@ function FighterPanel({ who, player, element, ults, bonus }: PanelProps) {
           <dt>Sauts</dt>
           <dd>{1 + stats.airJumps} d’affilée</dd>
         </dl>
+        <p className="intro-ult intro-special">
+          <strong>Spécial : {info.special}</strong>
+          <span className="intro-ult-help">{info.specialHelp}.</span>
+        </p>
         <p className="intro-ult">
           <strong>
             Ult : {info.ult} <span>×{ults}</span>

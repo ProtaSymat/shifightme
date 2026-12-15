@@ -16,6 +16,8 @@ export interface FrameInput {
   ultPressed: boolean
   shield: boolean
   grabPressed: boolean
+  specialPressed: boolean
+  special: boolean
   anyPressed: boolean
 }
 
@@ -30,7 +32,8 @@ const BINDINGS = {
   attack: [K.J],
   ult: [K.K],
   shield: [K.L, K.SHIFT],
-  grab: [K.U, K.I],
+  grab: [K.U],
+  special: [K.I],
 }
 
 type Action = keyof typeof BINDINGS
@@ -120,6 +123,8 @@ export class Controls {
       ultPressed: this.wasPressed('ult') || t.pressed.has('ult'),
       shield: this.held('shield') || t.shield,
       grabPressed: this.wasPressed('grab') || t.pressed.has('grab'),
+      specialPressed: this.wasPressed('special') || t.pressed.has('special'),
+      special: this.held('special') || t.special,
       anyPressed: this.pressed.size > 0 || t.pressed.size > 0 || stickUp || stickDown || stickLeft || stickRight,
     }
     this.pressed.clear()

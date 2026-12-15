@@ -656,3 +656,125 @@ export function drawRigPortrait(element: Element, size: number, expression: Expr
   drawRig(ctx, element, restPose(element, expression), 0)
   return canvas
 }
+
+export function drawPaperPlane(ctx: CanvasRenderingContext2D, w: number, h: number, angle: number, now: number, hurt: boolean) {
+  const look = LOOKS.feuille
+  const L = w * 1.55
+  const H = h * 0.62
+  ctx.save()
+  ctx.rotate(angle)
+  ctx.translate(0, Math.sin(now / 90) * 1.5)
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = 'rgba(43,43,43,0.35)'
+  ctx.lineWidth = 2
+  for (let i = 0; i < 3; i++) {
+    const y = -H * 0.25 + i * H * 0.22
+    const x = -L * 0.55 - ((now / 3 + i * 23) % 26)
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x - 14, y)
+    ctx.stroke()
+  }
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 2.4
+  ctx.fillStyle = look.limbDark
+  ctx.beginPath()
+  ctx.moveTo(L / 2, 0)
+  ctx.lineTo(-L * 0.32, 2)
+  ctx.lineTo(-L / 2, H * 0.42)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = look.body
+  ctx.beginPath()
+  ctx.moveTo(L / 2, 0)
+  ctx.lineTo(-L / 2, -H * 0.55)
+  ctx.lineTo(-L * 0.32, 2)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+  ctx.strokeStyle = look.foot
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.moveTo(L * 0.3, -H * 0.06)
+  ctx.lineTo(-L * 0.42, -H * 0.46)
+  ctx.stroke()
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.moveTo(L / 2, 0)
+  ctx.lineTo(-L * 0.4, -H * 0.18)
+  ctx.stroke()
+  ctx.fillStyle = INK
+  const ey = H * 0.12
+  for (const ex of [L * 0.04, L * 0.17]) {
+    if (hurt) {
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(ex - 3, ey - 3)
+      ctx.lineTo(ex + 3, ey + 3)
+      ctx.moveTo(ex + 3, ey - 3)
+      ctx.lineTo(ex - 3, ey + 3)
+      ctx.stroke()
+    } else {
+      ctx.beginPath()
+      ctx.ellipse(ex, ey, 2.6, 3.4, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  ctx.restore()
+}
+
+export function drawHeldRock(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  for (let i = 0; i <= 9; i++) {
+    const a = (i / 9) * Math.PI * 2
+    const k = r * (0.84 + 0.16 * Math.abs(Math.sin(a * 2.3 + 1.7)))
+    if (i === 0) ctx.moveTo(Math.cos(a) * k, Math.sin(a) * k * 0.9)
+    else ctx.lineTo(Math.cos(a) * k, Math.sin(a) * k * 0.9)
+  }
+  ctx.closePath()
+  const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r)
+  g.addColorStop(0, '#d0d0d0')
+  g.addColorStop(1, '#808080')
+  ctx.fillStyle = g
+  ctx.fill()
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 2.4
+  ctx.stroke()
+  ctx.restore()
+}
+
+export function drawClampedTrap(ctx: CanvasRenderingContext2D, y: number, w: number, now: number) {
+  ctx.save()
+  ctx.translate(0, y)
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 2
+  const jitter = Math.sin(now / 35) * 0.04
+  for (const side of [-1, 1]) {
+    ctx.save()
+    ctx.rotate(side * (0.12 + jitter))
+    ctx.fillStyle = '#e3e9ec'
+    ctx.beginPath()
+    ctx.moveTo(-side * 4, 0)
+    ctx.lineTo(side * w * 0.62, -3)
+    ctx.lineTo(side * w * 0.55, 4)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+  }
+  ctx.fillStyle = '#e53935'
+  for (const side of [-1, 1]) {
+    ctx.beginPath()
+    ctx.ellipse(side * w * 0.5, 7, 6, 4, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.restore()
+}

@@ -1,14 +1,14 @@
 import * as Phaser from 'phaser'
 import type { FighterSnapshot, GrabEvent, HitEvent, RoomState } from '../../../shared/protocol'
-import { otherSlot, type Slot } from '../../../shared/rules'
+import { otherSlot, type Element, type Slot } from '../../../shared/rules'
 import type { GameSocket } from '../net/socket'
 import { ELEMENT_INFO } from '../elements'
 import { SPAWNS, STAGE, STAGE_TOP, WORLD } from '../../../shared/arena'
 import { buildArena } from './arena'
 import { Controls } from './controls'
 import { dust, grabFlash, healBurst, hitSpark, popText, ring, shieldShatter, shieldSpark, speedStreak } from './effects'
-import { MEDKIT } from '../../../shared/rules'
-import { MedkitView } from './medkit'
+import { MEDKIT, STAR } from '../../../shared/rules'
+import { MedkitView, type PickupKind } from './medkit'
 import { sampleFrame } from './quality'
 import { sfx } from '../audio/sfx'
 import { createBaseTextures } from './textures'
@@ -42,8 +42,8 @@ export class FightScene extends Phaser.Scene {
   private zoomKick = 0
   private gameShown = false
   private lastStreakAt = 0
-  private medkit: MedkitView | null = null
-  private claiming = false
+  private pickups: Record<PickupKind, MedkitView | null> = { medkit: null, star: null }
+  private claiming: Record<PickupKind, boolean> = { medkit: false, star: false }
 
   constructor(private readonly opts: FightSceneOptions) {
     super('fight')
@@ -67,7 +67,11 @@ export class FightScene extends Phaser.Scene {
       hasUltLeft: () => (this.room.fight?.ultsLeft[mySlot] ?? 0) > 0 && this.room.winner === null,
       requestUlt: () =>
         new Promise((resolve) =>
-          socket.timeout(ULT_REQUEST_TIMEOUT_MS).emit('fight:ult', (err, res) => resolve(!err && res.ok)),
+          socket.timeout(ULT_REQUEST_TIMEOUT_MS).emit('fight:ult', (err, res) => {
+            const ok = !err && res.ok
+            if (ok) this.ultFanfare(this.me.element, true)
+            resolve(ok)
+          }),
         ),
       reportKo: () => socket.emit('fight:ko'),
       onHitLanded: (info) => this.onHitLanded(info),
@@ -103,14 +107,23 @@ export class FightScene extends Phaser.Scene {
     const onUlt = ({ slot }: { slot: Slot }) => {
       if (slot !== theirSlot) return
       popText(this, this.opponent.x, this.opponent.y - 70, `${ELEMENT_INFO[this.opponent.element].ult} !`, '#ff8a80')
+      this.ultFanfare(this.opponent.element, false)
     }
     const onState = (state: RoomState) => {
       this.room = state
-      this.syncMedkit()
+      this.syncPickup('medkit')
+      this.syncPickup('star')
+    }
+    const onStarred = ({ slot }: { slot: Slot }) => {
+      const who = slot === mySlot ? this.me : this.opponent
+      if (this.pickups.star) this.pickups.star.taken = true
+      ring(this, who.x, who.y, 70, 0xffd23f, 420, 7)
+      popText(this, who.x, who.y - 80, '+1 ULT', '#ffd23f')
+      sfx.starTaken()
     }
     const onHealed = ({ slot, amount }: { slot: Slot; amount: number }) => {
       const who = slot === mySlot ? this.me : this.opponent
-      if (this.medkit) this.medkit.taken = true
+      if (this.pickups.medkit) this.pickups.medkit.taken = true
       healBurst(this, who.x, who.y)
       popText(this, who.x, who.y - 80, `-${amount} %`, '#66bb6a')
       sfx.heal()
@@ -121,6 +134,7 @@ export class FightScene extends Phaser.Scene {
     socket.on('fight:ult', onUlt)
     socket.on('room:state', onState)
     socket.on('fight:healed', onHealed)
+    socket.on('fight:starred', onStarred)
     this.events.once(Phaser.Scenes.Events.DESTROY, () => {
       socket.off('fight:snapshot', onSnapshot)
       socket.off('fight:hit', onHit)
@@ -128,6 +142,7 @@ export class FightScene extends Phaser.Scene {
       socket.off('fight:ult', onUlt)
       socket.off('room:state', onState)
       socket.off('fight:healed', onHealed)
+      socket.off('fight:starred', onStarred)
       this.me.destroy()
       this.opponent.destroy()
     })
@@ -154,7 +169,8 @@ export class FightScene extends Phaser.Scene {
 
     this.me.view.setFront(this.me.isHolding)
     this.opponent.view.setFront(['hold', 'pummel', 'throw'].includes(this.opponent.action))
-    this.updateMedkit(time)
+    this.updatePickup('medkit', time)
+    this.updatePickup('star', time)
     this.streaks(time)
     this.direct(dt)
 
@@ -245,25 +261,40 @@ export class FightScene extends Phaser.Scene {
     popText(this, x, y - 80, 'Bouclier brisé !', '#ffffff')
   }
 
-  private syncMedkit() {
-    const kit = this.room.fight?.medkit ?? null
-    if (kit && kit.id === this.medkit?.id) return
-    if (this.medkit) this.medkit.remove(this.medkit.taken)
-    this.medkit = kit ? new MedkitView(this, kit) : null
-    if (kit) sfx.medkitSpawn()
+  private syncPickup(kind: PickupKind) {
+    const item = this.room.fight?.[kind] ?? null
+    const view = this.pickups[kind]
+    if (item && item.id === view?.id) return
+    if (view) view.remove(view.taken)
+    this.pickups[kind] = item ? new MedkitView(this, item, kind) : null
+    if (item) {
+      if (kind === 'star') sfx.starSpawn()
+      else sfx.medkitSpawn()
+    }
   }
 
-  private updateMedkit(now: number) {
-    const kit = this.medkit
-    if (!kit) return
-    kit.update(now)
-    if (!kit.ready || this.claiming || this.me.isDead || this.me.damage <= 0) return
-    if (!Phaser.Geom.Intersects.RectangleToRectangle(kit.bounds, this.me.view.rect.getBounds())) return
-    this.claiming = true
-    this.opts.socket.timeout(2000).emit('fight:medkit', { id: kit.id }, (err, res) => {
-      this.claiming = false
-      if (!err && res.ok) this.me.heal(MEDKIT.heal)
-    })
+  private updatePickup(kind: PickupKind, now: number) {
+    const item = this.pickups[kind]
+    if (!item) return
+    item.update(now)
+    if (!item.ready || this.claiming[kind] || this.me.isDead) return
+    if (kind === 'medkit' && this.me.damage <= 0) return
+    if (kind === 'star' && (this.room.fight?.ultsLeft[this.opts.mySlot] ?? 0) >= STAR.maxUlts) return
+    if (!Phaser.Geom.Intersects.RectangleToRectangle(item.bounds, this.me.view.rect.getBounds())) return
+    this.claiming[kind] = true
+    const done = (ok: boolean) => {
+      this.claiming[kind] = false
+      if (ok && kind === 'medkit') this.me.heal(MEDKIT.heal)
+    }
+    if (kind === 'medkit') this.opts.socket.timeout(2000).emit('fight:medkit', { id: item.id }, (err, res) => done(!err && res.ok))
+    else this.opts.socket.timeout(2000).emit('fight:star', { id: item.id }, (err, res) => done(!err && res.ok))
+  }
+
+  private ultFanfare(element: Element, mine: boolean) {
+    sfx.ultCutIn()
+    this.hud?.cutIn(element, ELEMENT_INFO[element].ult, mine)
+    this.cameras.main.shake(260, 0.01)
+    this.zoomKick = Math.max(this.zoomKick, 0.12)
   }
 
   private knockOut(x: number, y: number, color: number, name: string) {

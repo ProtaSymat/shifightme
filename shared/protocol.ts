@@ -1,4 +1,4 @@
-import type { Element, Slot } from './rules'
+import type { BotLevel, Element, Slot } from './rules'
 
 export type Phase =
   | 'waiting'
@@ -31,6 +31,7 @@ export interface FightState {
   bonusSlot: Slot
   decorSeed: number
   medkit: Medkit | null
+  star: Medkit | null
 }
 
 export interface Medkit {
@@ -66,6 +67,20 @@ export type FighterAction =
   | 'pummel'
   | 'throw'
   | 'grabbed'
+  | 'special'
+  | 'plane'
+  | 'trapped'
+
+export type PropKind = 'pebble' | 'rock' | 'trap'
+
+export interface PropState {
+  id: number
+  k: PropKind
+  x: number
+  y: number
+  vx: number
+  vy: number
+}
 
 export interface FighterSnapshot {
   x: number
@@ -78,9 +93,11 @@ export interface FighterSnapshot {
   grounded: boolean
   shield: number
   grip: number
+  charge: number
+  props: PropState[]
 }
 
-export type HitKind = 'hit' | 'ult' | 'pummel' | 'throw'
+export type HitKind = 'hit' | 'ult' | 'pummel' | 'throw' | 'special' | 'trap'
 
 export interface HitEvent {
   damage: number
@@ -106,7 +123,7 @@ export interface ClientToServerEvents {
   'room:create': (payload: { name: string }, ack: Ack<JoinedRoom>) => void
   'room:join': (payload: { code: string; name: string; token?: string }, ack: Ack<JoinedRoom>) => void
   'room:leave': () => void
-  'room:add-bot': (ack: Ack) => void
+  'room:add-bot': (payload: { level: BotLevel }, ack: Ack) => void
   'rps:choose': (payload: { element: Element }, ack: Ack) => void
   'fight:ready': (ack: Ack) => void
   'fight:snapshot': (snapshot: FighterSnapshot) => void
@@ -115,6 +132,7 @@ export interface ClientToServerEvents {
   'fight:ult': (ack: Ack) => void
   'fight:ko': () => void
   'fight:medkit': (payload: { id: number }, ack: Ack) => void
+  'fight:star': (payload: { id: number }, ack: Ack) => void
   'match:rematch': () => void
 }
 
@@ -125,4 +143,5 @@ export interface ServerToClientEvents {
   'fight:grab': (event: GrabEvent) => void
   'fight:ult': (payload: { slot: Slot }) => void
   'fight:healed': (payload: { slot: Slot; amount: number }) => void
+  'fight:starred': (payload: { slot: Slot }) => void
 }

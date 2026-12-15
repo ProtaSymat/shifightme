@@ -41,3 +41,18 @@ export const MEDKIT = {
   width: 44,
   height: 36,
 }
+
+export const STAR = {
+  firstDelayMs: [24000, 32000] as const,
+  nextDelayMs: [34000, 48000] as const,
+  lifeMs: 12000,
+  width: 42,
+  height: 42,
+  maxUlts: 3,
+}
+
+export type BotLevel = 'debutant' | 'expert'
+
+export function isBotLevel(value: unknown): value is BotLevel {
+  return value === 'debutant' || value === 'expert'
+}

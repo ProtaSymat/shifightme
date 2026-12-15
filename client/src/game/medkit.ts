@@ -1,12 +1,46 @@
 import * as Phaser from 'phaser'
 import type { Medkit } from '../../../shared/protocol'
-import { MEDKIT } from '../../../shared/rules'
+import { MEDKIT, STAR } from '../../../shared/rules'
 import { makeCanvas } from '../art/sketch'
 import { dust, INK } from './effects'
 
-const KEY = 'medkit'
+export type PickupKind = 'medkit' | 'star'
 const RES = 3
+const SIZE = { medkit: MEDKIT, star: STAR }
+const GLOW = { medkit: 0x43a047, star: 0xffb300 }
 const DROP_MS = 1300
+
+function drawStar() {
+  const { width: w, height: h } = STAR
+  const m = 6
+  const canvas = makeCanvas((w + m * 2) * RES, (h + m * 2 + 8) * RES)
+  const ctx = canvas.getContext('2d')!
+  ctx.scale(RES, RES)
+  ctx.translate(m + w / 2, m + 8 + h / 2)
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5
+    const r = i % 2 === 0 ? w / 2 : w / 4.6
+    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+  }
+  ctx.closePath()
+  const g = ctx.createRadialGradient(-4, -6, 2, 0, 0, w / 2)
+  g.addColorStop(0, '#fff59d')
+  g.addColorStop(1, '#ffb300')
+  ctx.fillStyle = g
+  ctx.fill()
+  ctx.strokeStyle = '#2b2b2b'
+  ctx.lineWidth = 2.6
+  ctx.stroke()
+  ctx.fillStyle = '#2b2b2b'
+  ctx.font = 'bold 10px Chewy, cursive'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('ULT', 0, 2)
+  return canvas
+}
 
 function drawKit() {
   const { width: w, height: h } = MEDKIT
@@ -47,6 +81,7 @@ function drawKit() {
 
 export class MedkitView {
   readonly id: number
+  readonly kind: PickupKind
   readonly x: number
   readonly y: number
   taken = false
@@ -58,17 +93,20 @@ export class MedkitView {
   constructor(
     private readonly scene: Phaser.Scene,
     kit: Medkit,
+    kind: PickupKind = 'medkit',
   ) {
     this.id = kit.id
+    this.kind = kind
     this.x = kit.x
     this.y = kit.y
-    if (!scene.textures.exists(KEY)) scene.textures.addCanvas(KEY, drawKit())
-    const { width: w, height: h } = MEDKIT
+    const key = `pickup-${kind}`
+    if (!scene.textures.exists(key)) scene.textures.addCanvas(key, kind === 'star' ? drawStar() : drawKit())
+    const { width: w, height: h } = SIZE[kind]
     this.glow = scene.add.graphics({ x: kit.x, y: kit.y }).setDepth(2.5).setAlpha(0)
-    this.glow.fillStyle(0xffffff, 0.5).fillCircle(0, 0, w)
-    this.glow.lineStyle(3, 0x43a047, 0.8).strokeCircle(0, 0, w)
+    this.glow.fillStyle(kind === 'star' ? 0xfff8e1 : 0xffffff, 0.5).fillCircle(0, 0, w)
+    this.glow.lineStyle(3, GLOW[kind], 0.8).strokeCircle(0, 0, w)
     this.image = scene.add
-      .image(kit.x, kit.y - 700, KEY)
+      .image(kit.x, kit.y - 700, key)
       .setDisplaySize(w + 12, h + 20)
       .setDepth(2.6)
     this.chute = scene.add.graphics().setDepth(2.6)
@@ -80,7 +118,7 @@ export class MedkitView {
   }
 
   get bounds() {
-    const { width: w, height: h } = MEDKIT
+    const { width: w, height: h } = SIZE[this.kind]
     return new Phaser.Geom.Rectangle(this.x - w / 2, this.y - h / 2, w, h)
   }
 
@@ -101,7 +139,7 @@ export class MedkitView {
       g.closePath()
       g.fillPath()
       g.strokePath()
-      g.fillStyle(0xe53935, 1)
+      g.fillStyle(this.kind === 'star' ? 0xffb300 : 0xe53935, 1)
       g.beginPath()
       g.arc(x, cy, 40, Math.PI * 1.33, Math.PI * 1.66)
       g.lineTo(x, cy)
@@ -113,11 +151,12 @@ export class MedkitView {
     }
     if (this.glow.alpha === 0 && !this.taken) {
       this.image.setPosition(this.x, this.y).setRotation(0)
-      dust(this.scene, this.x, this.y + MEDKIT.height / 2, 4)
+      dust(this.scene, this.x, this.y + SIZE[this.kind].height / 2, 4)
       this.scene.tweens.add({ targets: this.glow, alpha: 0.5, duration: 300 })
     }
     if (!this.taken) {
       this.image.y = this.y - Math.abs(Math.sin(now / 380)) * 4
+      if (this.kind === 'star') this.image.setRotation(Math.sin(now / 420) * 0.18)
       this.glow.setScale(1 + Math.sin(now / 300) * 0.08)
     }
   }

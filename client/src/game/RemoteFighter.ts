@@ -1,5 +1,7 @@
 import * as Phaser from 'phaser'
-import type { FighterAction, FighterSnapshot } from '../../../shared/protocol'
+import type { FighterAction, FighterSnapshot, PropState } from '../../../shared/protocol'
+import { stepProp } from '../../../shared/specials'
+import { PropLayer } from './props'
 import type { Element } from '../../../shared/rules'
 import { ELEMENT_INFO } from '../elements'
 import { Gust, shockwave } from './effects'
@@ -27,6 +29,9 @@ export class RemoteFighter {
   damage = 0
   action: FighterAction = 'idle'
   grip = 0
+  props: PropState[] = []
+  private charge = 0
+  private readonly propLayer: PropLayer
   private grounded = true
   private shield = 1
   private vx = 0
@@ -54,6 +59,7 @@ export class RemoteFighter {
     this.facing = facing
     this.color = ELEMENT_INFO[element].color
     this.view = new FighterView(scene, element, name, spawn.x, spawn.y, false)
+    this.propLayer = new PropLayer(scene, 'them')
   }
 
   get canBeHit(): boolean {
@@ -62,6 +68,10 @@ export class RemoteFighter {
 
   get canBeGrabbed(): boolean {
     return !UNGRABBABLE.includes(this.action) && this.grounded
+  }
+
+  get isGrounded() {
+    return this.grounded
   }
 
   get isDead() {
@@ -98,6 +108,11 @@ export class RemoteFighter {
     this.vx = snapshot.vx
     this.vy = snapshot.vy
     this.grip = snapshot.grip ?? 0
+    this.charge = snapshot.charge ?? 0
+    const fresh = Array.isArray(snapshot.props) ? snapshot.props : []
+    const known = new Set(this.props.map((p) => p.id))
+    for (const p of fresh) if (!known.has(p.id)) this.onPropSpawn(p)
+    this.props = fresh.map((p) => ({ ...p }))
     if (snapshot.action !== previous) {
       this.actionAt = now
       this.onActionStart(snapshot, previous)
@@ -138,6 +153,9 @@ export class RemoteFighter {
     }
 
     this.gusts = this.gusts.filter((g) => g.update(now, dtMs))
+    const dt = dtMs / 1000
+    if (now - this.receivedAt < 250) this.props = this.props.filter((p) => stepProp(p, dt) !== 'gone')
+    this.propLayer.render(this.props, now)
 
     this.view.render(
       {
@@ -151,6 +169,7 @@ export class RemoteFighter {
         actionAt: this.actionAt,
         damage: this.damage,
         shield: this.shield,
+        charge: this.charge,
         grip: this.grip,
         held: HOLDING.includes(this.action) && this.grip !== 0 ? this.myElement : undefined,
         blinking: this.action === 'invincible',
@@ -163,7 +182,13 @@ export class RemoteFighter {
 
   destroy() {
     this.gusts.forEach((g) => g.destroy())
+    this.propLayer.destroy()
     this.view.destroy()
+  }
+
+  private onPropSpawn(p: PropState) {
+    if (p.k === 'trap') sfx.snip()
+    else sfx.toss(p.k === 'rock')
   }
 
   private onActionStart(s: FighterSnapshot, previous: FighterAction) {
@@ -177,6 +202,8 @@ export class RemoteFighter {
       cry(this.element, 'attack', 0.45)
     }
     if (s.action === 'grab') sfx.whoosh(0.3)
+    if (s.action === 'plane') sfx.plane()
+    if (s.action === 'trapped') sfx.trapSnap()
     if (s.action === 'throw' && previous !== 'throw') cry(this.element, 'throw')
     if (s.action === 'ult') {
       sfx.ult()

@@ -1,5 +1,5 @@
 import type { PublicPlayer, RoomState } from '../../../shared/protocol'
-import { otherSlot, type Element, type Slot } from '../../../shared/rules'
+import { otherSlot, type BotLevel, type Element, type Slot } from '../../../shared/rules'
 import { Classroom } from '../components/Classroom'
 import { FightIntro } from './room/FightIntro'
 import { Over } from './room/Over'
@@ -19,7 +19,7 @@ interface Props {
   onFightReady: () => void
   onRematch: () => void
   onLeave: () => void
-  onAddBot: () => void
+  onAddBot: (level: BotLevel) => void
 }
 
 export interface Players {

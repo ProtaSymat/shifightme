@@ -135,6 +135,7 @@ export function TouchControls({ ultsLeft }: { ultsLeft: number }) {
           <path d="M7 11V5.5a1.5 1.5 0 013 0V10h.5V3.5a1.5 1.5 0 013 0V10h.5V4.5a1.5 1.5 0 013 0V11h.5V7.5a1.5 1.5 0 013 0V15c0 4-3 7-7 7h-1c-3 0-4.6-1.4-6-3.6L3.3 13.6a1.6 1.6 0 012.6-1.8z" />
         </PadButton>
         <ShieldButton />
+        <SpecialButton />
         <PadButton name="ult" label="Ult" className={`btn-ult ${ultsLeft > 0 ? '' : 'spent'}`}>
           <path d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z" />
           {ultsLeft > 1 && <text x="12" y="15.5" className="ult-count">{ultsLeft}</text>}
@@ -198,6 +199,33 @@ function ShieldButton() {
         <path d="M8 8.5a5 5 0 014-2" className="shine" />
       </svg>
       <span>Bouclier</span>
+    </button>
+  )
+}
+
+function SpecialButton() {
+  const up = (e: ReactPointerEvent<HTMLElement>) => {
+    release(e)
+    touchInput.special = false
+  }
+  return (
+    <button
+      type="button"
+      className="pad-btn btn-special"
+      aria-label="Spécial"
+      onPointerDown={(e) => {
+        press(e)
+        touchInput.special = true
+        touchInput.pressed.add('special')
+      }}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onLostPointerCapture={up}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M13 2L4 14h6l-1 8 9-12h-6z" />
+      </svg>
+      <span>Spécial</span>
     </button>
   )
 }

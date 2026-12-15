@@ -429,6 +429,13 @@ kbd {
 .tchip.blue {
   color: #1e4fb0;
 }
+.tchip.green {
+  color: #1b5e20;
+  background: #a5d6a7;
+}
+.intro-special {
+  margin-bottom: 6px;
+}
 .tchip.dark {
   color: #ffd54f;
   background: #2b2b2b;
