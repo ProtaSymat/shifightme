@@ -162,8 +162,9 @@ export class FighterView {
       .setFlipX(s.facing < 0)
       .setVisible(visible)
       .setAlpha(alpha)
+    const lift = s.action === 'special' && (s.charge ?? 0) > 0 ? ROCK.radius * 2 * (0.55 + 0.45 * (s.charge ?? 0)) : 0
     this.tag
-      .setPosition(s.x, s.y - this.h / 2 - 26)
+      .setPosition(s.x, s.y - this.h / 2 - 26 - lift)
       .setVisible(visible && s.action !== 'grabbed')
       .setAlpha(alpha)
 

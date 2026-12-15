@@ -204,12 +204,29 @@ function ShieldButton() {
 }
 
 function SpecialButton() {
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    let frame = 0
+    let last = -1
+    const tick = () => {
+      const g = Math.round(touchInput.specialGauge * 100) / 100
+      if (g !== last && ref.current) {
+        last = g
+        ref.current.style.setProperty('--cd', String(g))
+        ref.current.classList.toggle('cooling', g < 1)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [])
   const up = (e: ReactPointerEvent<HTMLElement>) => {
     release(e)
     touchInput.special = false
   }
   return (
     <button
+      ref={ref}
       type="button"
       className="pad-btn btn-special"
       aria-label="Spécial"

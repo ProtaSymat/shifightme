@@ -18,6 +18,7 @@ import { RemoteFighter } from './RemoteFighter'
 import { SIDE_COLOR } from './FighterView'
 import { VIEW } from './view'
 import { IS_TOUCH } from '../device'
+import { touchInput } from './touchInput'
 
 const SNAPSHOT_INTERVAL_MS = 33
 const ULT_REQUEST_TIMEOUT_MS = 2000
@@ -158,6 +159,7 @@ export class FightScene extends Phaser.Scene {
     const dt = Math.min(delta, 50)
     sampleFrame(delta)
     this.me.update(time, dt, this.controls.poll(time), this.opponent)
+    touchInput.specialGauge = this.me.specialGauge
     this.opponent.update(time, dt)
     this.me.view.lookAt(this.opponent.x)
     this.opponent.view.lookAt(this.me.x)
@@ -180,6 +182,7 @@ export class FightScene extends Phaser.Scene {
       damage[this.opts.mySlot] = this.me.damage
       damage[otherSlot(this.opts.mySlot)] = this.opponent.damage
       this.hud.updateHud(fight, damage, time)
+      this.hud.updateSpecial(this.opts.mySlot, this.me.specialGauge, time)
       const points: [{ x: number; y: number; visible: boolean }, { x: number; y: number; visible: boolean }] = [
         { x: 0, y: 0, visible: false },
         { x: 0, y: 0, visible: false },

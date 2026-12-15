@@ -969,7 +969,7 @@ class BotFight {
 
   private applyHit(hit: HitEvent, now: number) {
     if (this.deadUntil !== null || now < this.invincibleUntil) return
-    if (hit.kind === 'trap') {
+    if (hit.kind === 'trap' && !this.isShielding(now)) {
       if (this.grabbed || now < this.trapImmuneUntil) return
       this.damage += hit.damage
       this.trappedUntil = now + TRAP.holdMs

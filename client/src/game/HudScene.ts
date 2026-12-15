@@ -24,6 +24,8 @@ interface Panel {
   stockCount: number
   ults: number
   shakeUntil: number
+  gauge?: Phaser.GameObjects.Graphics
+  gaugeValue: number
 }
 
 export interface Indicator {
@@ -134,6 +136,8 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setVisible(false)
     items.push(badge, ultLabel, ...stars, ultEmpty)
+    const gauge = mine ? this.add.graphics() : undefined
+    if (gauge) items.splice(items.indexOf(portrait) + 1, 0, gauge)
     if (mine && !IS_TOUCH) {
       items.push(
         this.add
@@ -153,7 +157,7 @@ export class HudScene extends Phaser.Scene {
     stars.forEach((star, i) =>
       this.tweens.add({ targets: star, scale: 1.14, duration: 520, yoyo: true, repeat: -1, delay: i * 140, ease: 'Sine.easeInOut' }),
     )
-    return { root, baseX: x, number, pct, stocks, stars, ultEmpty, damage: 0, stockCount: -1, ults: -1, shakeUntil: 0 }
+    return { root, baseX: x, number, pct, stocks, stars, ultEmpty, damage: 0, stockCount: -1, ults: -1, shakeUntil: 0, gauge, gaugeValue: -1 }
   }
 
   private buildIndicator(element: Element, mine: boolean) {
@@ -209,6 +213,43 @@ export class HudScene extends Phaser.Scene {
         p.ultEmpty.setVisible(p.ults === 0)
       }
     }
+  }
+
+  updateSpecial(slot: Slot, gauge: number, now: number) {
+    const p = this.panels[slot]
+    const g = p?.gauge
+    if (!g) return
+    const value = Math.round(gauge * 60) / 60
+    const ready = value >= 1
+    if (value === p.gaugeValue && !ready) return
+    p.gaugeValue = value
+    const cx = 56
+    const cy = 60
+    g.clear()
+    g.lineStyle(7, 0x2b2b2b, 0.25).strokeCircle(cx, cy, 49)
+    if (value > 0) {
+      const color = ready ? 0x43a047 : 0x9ccc65
+      g.lineStyle(7, color, 1)
+      g.beginPath()
+      g.arc(cx, cy, 49, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * value, false)
+      g.strokePath()
+    }
+    const bx = cx + 36
+    const by = cy + 36
+    const pulse = ready ? 1 + Math.sin(now / 180) * 0.08 : 1
+    g.fillStyle(ready ? 0x43a047 : 0x9e9e9e, 1).fillCircle(bx, by, 15 * pulse)
+    g.lineStyle(3, INK, 1).strokeCircle(bx, by, 15 * pulse)
+    g.fillStyle(ready ? 0xffeb3b : 0xe0e0e0, 1)
+    g.beginPath()
+    g.moveTo(bx + 2, by - 10)
+    g.lineTo(bx - 6, by + 2)
+    g.lineTo(bx - 1, by + 2)
+    g.lineTo(bx - 3, by + 10)
+    g.lineTo(bx + 6, by - 2)
+    g.lineTo(bx + 1, by - 2)
+    g.closePath()
+    g.fillPath()
+    g.lineStyle(1.5, INK, 1).strokePath()
   }
 
   updateIndicators(points: [Indicator, Indicator]) {

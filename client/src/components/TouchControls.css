@@ -147,8 +147,11 @@
 .btn-special {
   right: 166px;
   bottom: 40px;
-  background: rgba(165, 214, 167, 0.85);
+  background: conic-gradient(rgba(165, 214, 167, 0.9) calc(var(--cd, 1) * 360deg), rgba(110, 110, 110, 0.55) 0);
   color: #1b5e20;
+}
+.btn-special.cooling {
+  color: rgba(27, 94, 32, 0.55);
 }
 .btn-special.down {
   background: #a5d6a7;

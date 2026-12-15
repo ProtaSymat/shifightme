@@ -126,6 +126,7 @@ export class LocalFighter {
   private actionAt = 0
   private special: SpecialState | null = null
   private specialReadyAt = 0
+  private specialCooldownMs = 1
   private planeUsed = false
   private props: LiveProp[] = []
   private propSeq = 0
@@ -249,7 +250,7 @@ export class LocalFighter {
 
   applyHit(hit: HitEvent, now: number, opponent: RemoteFighter) {
     if (this.deadUntil !== null || now < this.invincibleUntil) return
-    if (hit.kind === 'trap') {
+    if (hit.kind === 'trap' && !this.shielding) {
       if (this.grabbed || now < this.trapImmuneUntil) return
       this.damage += hit.damage
       this.trappedUntil = now + TRAP.holdMs
@@ -369,9 +370,15 @@ export class LocalFighter {
     return this.scene.time.now >= this.specialReadyAt && !(this.element === 'feuille' && this.planeUsed)
   }
 
-  get specialCooldown() {
+  get specialGauge() {
+    if (this.special || this.deadUntil !== null || (this.element === 'feuille' && this.planeUsed)) return 0
     const left = this.specialReadyAt - this.scene.time.now
-    return left > 0 ? left : 0
+    return left <= 0 ? 1 : Math.min(1, Math.max(0, 1 - left / this.specialCooldownMs))
+  }
+
+  private setCooldown(now: number, ms: number) {
+    this.specialReadyAt = now + ms
+    this.specialCooldownMs = ms
   }
 
   private charge(now: number) {
@@ -564,7 +571,7 @@ export class LocalFighter {
         hasHit: false,
       })
       this.special = { kind: 'cast', until: now + TRAP.castMs }
-      this.specialReadyAt = now + TRAP.cooldownMs
+      this.setCooldown(now, TRAP.cooldownMs)
       this.body.velocity.x *= 0.4
       sfx.snip()
     }
@@ -614,7 +621,7 @@ export class LocalFighter {
     this.special = null
     this.body.setAllowGravity(true)
     this.body.velocity.x *= 0.6
-    this.specialReadyAt = now + PLANE.cooldownMs
+    this.setCooldown(now, PLANE.cooldownMs)
   }
 
   private throwStone(now: number, kind: 'pebble' | 'rock') {
@@ -622,7 +629,7 @@ export class LocalFighter {
     const spec = big ? ROCK : PEBBLE
     const flying = this.props.filter((p) => p.k === 'pebble').length
     this.special = { kind: 'cast', until: now + STONE_THROW.castMs }
-    this.specialReadyAt = now + spec.cooldownMs
+    this.setCooldown(now, spec.cooldownMs)
     if (!big && flying >= PEBBLE.maxInFlight) return
     const { width: w, height: h } = this.stats
     this.props.push({
@@ -644,7 +651,7 @@ export class LocalFighter {
     if (!this.special) return
     if (this.special.kind === 'plane') {
       this.body.setAllowGravity(true)
-      this.specialReadyAt = now + PLANE.cooldownMs
+      this.setCooldown(now, PLANE.cooldownMs)
     }
     this.special = null
   }
@@ -877,7 +884,7 @@ export class LocalFighter {
   }
 
   private hit(opponent: RemoteFighter, damage: number, power: number, dirX: number, dirY: number, kind: HitKind, x: number, y: number) {
-    const shielded = opponent.action === 'shield' && kind !== 'throw' && kind !== 'pummel' && kind !== 'trap'
+    const shielded = opponent.action === 'shield' && kind !== 'throw' && kind !== 'pummel'
     this.hooks.sendHit({ damage, power, dirX, dirY, kind })
     if (shielded) sfx.shieldHit()
     else if (kind === 'pummel') sfx.pummel()

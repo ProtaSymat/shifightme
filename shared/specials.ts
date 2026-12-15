@@ -15,12 +15,12 @@ export const PEBBLE = {
 }
 
 export const ROCK = {
-  damage: 9,
+  damage: 13,
   power: 320,
   vx: 560,
   vy: -540,
   gravity: 1500,
-  radius: 17,
+  radius: 26,
   lifeMs: 2200,
   cooldownMs: 1500,
 }
@@ -48,7 +48,7 @@ export const PLANE = {
 
 export const TRAP = {
   max: 2,
-  cooldownMs: 900,
+  cooldownMs: 1300,
   castMs: 220,
   armMs: 450,
   lifeMs: 14000,
