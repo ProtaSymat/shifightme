@@ -39,6 +39,8 @@ const clientDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 app.get('/health', (_req, res) => res.send('ok'))
 
 if (IS_PROD && existsSync(clientDist)) {
+  // Built files have a content hash in their name: browsers may keep them for good.
+  app.use('/assets', express.static(path.join(clientDist, 'assets'), { immutable: true, maxAge: '1y' }))
   app.use(express.static(clientDist))
   app.get('/{*path}', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')))
 }
@@ -223,6 +225,22 @@ function deleteRoomIfEmpty(room: Room) {
   botCalls.delete(room.code)
 }
 
+/** Duel rooms where someone is waiting for a classmate and no bot is on its way. */
+function openRooms(except?: string): Room[] {
+  const now = Date.now()
+  return [...rooms.values()].filter(
+    (room) =>
+      room.code !== except &&
+      !room.tournament &&
+      !matchRooms.has(room.code) &&
+      room.currentPhase === 'waiting' &&
+      room.isEmptySeat &&
+      !room.isEmpty &&
+      room.hasConnectedPlayer &&
+      now - (botCalls.get(room.code) ?? 0) >= BOT_CALL_COOLDOWN_MS,
+  )
+}
+
 function randomCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   return Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
@@ -350,6 +368,18 @@ io.on('connection', (socket: GameSocket) => {
     const botLevel = botKey ? (botKeys.get(String(botKey)) ?? null) : null
     if (botKey) botKeys.delete(String(botKey))
     const res = room.addPlayer(name, botLevel)
+    if (!res.ok) return ack(res)
+    attach(socket, room, res.slot)
+    ack({ ok: true, kind: 'duel', code: room.code, slot: res.slot, token: res.token })
+  })
+
+  socket.on('room:join-random', (payload, ack) => {
+    if (typeof ack !== 'function') return
+    const open = openRooms(socket.data.code)
+    if (open.length === 0) return ack({ ok: false, error: 'Aucune salle ouverte pour l’instant.' })
+    const room = open[Math.floor(Math.random() * open.length)]
+    leave(socket)
+    const res = room.addPlayer(payload?.name)
     if (!res.ok) return ack(res)
     attach(socket, room, res.slot)
     ack({ ok: true, kind: 'duel', code: room.code, slot: res.slot, token: res.token })

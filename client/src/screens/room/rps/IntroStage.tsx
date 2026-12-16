@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { REVEAL_DURATION_MS, type BotLevel, type Element } from '../../../../../shared/rules'
 import { Backdrop } from './Backdrop'
-import { loadFrames, REVEAL_FRAMES, robotFrame } from './handArt'
+import { loadFrames, REVEAL_FRAMES } from './handArt'
 import {
   NO_FX,
   fitCanvas,
-  ledLevel,
+  ledOn,
   type CanvasSize,
   blendPose,
   drawBurst,
@@ -44,7 +44,7 @@ export function IntroStage({ mine, theirs, iWon, bots }: Props) {
   useEffect(() => {
     const canvas = ref.current!
     const ctx = canvas.getContext('2d')!
-    const frames = loadFrames()
+    for (const level of Object.values(botsRef.current)) loadFrames(level ?? 'humain')
     const start = performance.now()
     let raf = 0
 
@@ -94,11 +94,11 @@ export function IntroStage({ mine, theirs, iWon, bots }: Props) {
         const level = botsRef.current[side]
         drawHand(
           ctx,
-          (level && robotFrame(pose.frame)) || frames[pose.frame],
+          loadFrames(level ?? 'humain')[pose.frame],
           layout,
           side,
           pose,
-          level === 'expert' ? ledLevel(now) : null,
+          level ? { level, on: ledOn(now) } : null,
         )
       }
 

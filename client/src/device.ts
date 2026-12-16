@@ -23,3 +23,5 @@ export function leaveLandscape() {
   ;(screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.()
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
 }
+
+export const NARROW_PORTRAIT = '(max-width: 600px) and (orientation: portrait)'

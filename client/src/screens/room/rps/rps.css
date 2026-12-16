@@ -325,7 +325,8 @@
 
 .rps-history {
   position: absolute;
-  left: clamp(12px, 2vw, 24px);
+  /* Right of the corner buttons (language, sound, credits). */
+  left: 72px;
   bottom: clamp(12px, 3vh, 32px);
   margin: 0;
   padding: 0;

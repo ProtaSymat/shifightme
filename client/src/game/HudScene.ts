@@ -392,6 +392,8 @@ export class HudScene extends Phaser.Scene {
   gameOver(winnerName: string, won: boolean, afterKo = false) {
     const label = won ? tr('fight.youWin') : tr('fight.winnerIs', { name: winnerName })
     if (afterKo) {
+      // After a K.O. you win, the K.O. says it all: no extra line under it.
+      if (won) return
       const sub = this.add
         .text(VIEW.width / 2, VIEW.height / 2 + 150, label, {
           fontFamily: CHEWY,

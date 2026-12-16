@@ -22,6 +22,12 @@
   --font-chalk: 'Cabin Sketch', 'Patrick Hand', cursive;
 
   --wobbly: 255px 15px 225px 15px / 15px 225px 15px 255px;
+
+  /* One scale for every outline: blocks and buttons use --stroke, small badges --stroke-sm. */
+  --stroke: 3px;
+  --stroke-sm: 2px;
+  --shadow: 3px 4px 0 var(--ink);
+  --shadow-sm: 2px 3px 0 var(--ink);
 }
 
 * {
@@ -79,16 +85,29 @@ input {
 }
 
 .classroom {
+  position: relative;
   height: 100dvh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   background:
-    linear-gradient(transparent 70%, #c9a46b 70%, #c9a46b 71%, #e3c48f 71%) fixed,
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.025) 0 2px, transparent 2px 60px),
     var(--wall);
 }
-
+.classroom > .fit {
+  position: relative;
+}
+.classroom-floor {
+  position: absolute;
+  inset: 72% 0 0;
+  border-top: 8px solid #c9a46b;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='48'%3E%3Cg stroke='%237a4a24' fill='none'%3E%3Cpath d='M0 .5H220M0 24.5H220M.5 0V24M110.5 24V48' stroke-opacity='.13' stroke-width='1.5'/%3E%3Cpath d='M18 9h46M140 15h38M60 34h52M170 40h30' stroke-opacity='.06'/%3E%3C/g%3E%3C/svg%3E") #e3c48f;
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .classroom-floor {
+    inset: 56% 0 0;
+  }
+}
 @keyframes pop-in {
   from {
     transform: scale(0.6) rotate(var(--tilt, 0deg));
@@ -120,9 +139,9 @@ input {
   letter-spacing: 0.02em;
   padding: 10px 22px;
   background: var(--bg);
-  border: 3px solid var(--ink);
+  border: var(--stroke) solid var(--ink);
   border-radius: var(--wobbly);
-  box-shadow: 3px 4px 0 var(--ink);
+  box-shadow: var(--shadow);
   color: var(--ink);
   transform: rotate(var(--tilt));
   cursor: pointer;
@@ -165,13 +184,13 @@ input {
 .btn-small {
   font-size: 1rem;
   padding: 6px 14px;
-  box-shadow: 2px 3px 0 var(--ink);
+  box-shadow: var(--shadow-sm);
 }
 
 .label-card {
   --tilt: -1.2deg;
   background: #fff;
-  border: 3px double var(--ink-blue);
+  border: var(--stroke) double var(--ink-blue);
   outline: 2px solid #fff;
   border-radius: 14px;
   padding: 16px 22px;
@@ -212,7 +231,7 @@ input {
 
 .field {
   border: none;
-  border-bottom: 3px dotted var(--ink-blue);
+  border-bottom: var(--stroke) dotted var(--ink-blue);
   background: transparent;
   color: var(--ink-blue);
   font-size: 1.4rem;
@@ -235,7 +254,7 @@ input {
   padding: 4px 0 4px 0.6em;
   text-transform: uppercase;
   color: var(--ink-blue);
-  border: 2px solid var(--ink-blue);
+  border: var(--stroke) solid var(--ink-blue);
   border-radius: 6px;
   background: #fff;
   box-shadow: 2px 3px 0 rgba(31, 63, 154, 0.25);
@@ -264,71 +283,46 @@ input {
   position: relative;
   color: var(--chalk);
   font-family: var(--font-chalk);
-  background:
-    radial-gradient(ellipse at 20% 30%, rgba(255, 255, 255, 0.07), transparent 45%),
-    radial-gradient(ellipse at 80% 70%, rgba(255, 255, 255, 0.05), transparent 40%),
-    radial-gradient(ellipse at 60% 20%, rgba(255, 255, 255, 0.04), transparent 30%),
-    var(--board);
+  background: var(--board);
   border: 16px solid var(--wood);
-  border-image: linear-gradient(135deg, #b77a45, var(--wood-dark) 60%, #b77a45) 1;
-  box-shadow:
-    inset 0 0 40px rgba(0, 0, 0, 0.45),
-    0 8px 0 rgba(0, 0, 0, 0.12);
-  padding: 18px 28px 24px;
-  text-shadow: 0 0 2px rgba(255, 255, 255, 0.35);
-}
-.chalkboard h2,
+  box-shadow: inset 0 0 0 2px var(--wood-dark);
+  padding: 22px 34px 26px;
+}.chalkboard h2,
 .chalkboard h3 {
   font-family: var(--font-chalk);
   font-weight: 700;
 }
 .chalk-ledge {
   position: relative;
-  height: 14px;
-  margin: 0 -16px;
-  background: linear-gradient(var(--wood-dark), var(--wood));
+  height: 12px;
+  margin: 0 -12px;
+  background: var(--wood-dark);
   border-radius: 0 0 4px 4px;
 }
 .chalk-ledge::before,
 .chalk-ledge::after {
   content: '';
   position: absolute;
-  top: -8px;
+  top: -7px;
 }
 .chalk-ledge::before {
   left: 18%;
   width: 34px;
-  height: 9px;
+  height: 8px;
   background: #fff;
   border-radius: 3px;
   rotate: -4deg;
 }
 .chalk-ledge::after {
   right: 15%;
-  width: 70px;
-  height: 14px;
-  background: linear-gradient(#5d4037 50%, #cfcfcf 50%);
+  width: 66px;
+  height: 12px;
+  background: #5d4037;
+  border-bottom: 5px solid #cfcfcf;
   border-radius: 3px;
 }
 
-.frieze {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 0 4px;
-  overflow: hidden;
-}
-.frieze span {
-  font-family: var(--font-title);
-  font-size: 1.1rem;
-  width: 34px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  text-shadow: 1px 1px 0 var(--ink);
-  clip-path: polygon(0 0, 100% 0, 100% 75%, 50% 100%, 0 75%);
-}
+
 
 .desk {
   position: relative;
@@ -377,9 +371,9 @@ input {
   text-align: center;
   color: var(--ink);
   background: var(--paper);
-  border: 3px solid var(--ink);
+  border: var(--stroke) solid var(--ink);
   border-radius: var(--wobbly);
-  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-sm);
   pointer-events: none;
 }
 .fight-clock.urgent {
@@ -393,8 +387,15 @@ input {
   }
 }
 
-@media (max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+/* Keep room content clear of the corner buttons (language, sound, credits):
+   beside them on a sideways phone, above them on an upright one so content stays centred. */
+@media (max-height: 520px) and (orientation: landscape) {
   .classroom > .fit {
     margin-left: 44px;
+  }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .classroom > .fit {
+    margin-bottom: 130px;
   }
 }

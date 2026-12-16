@@ -67,6 +67,7 @@ export interface TournamentPlayer {
   name: string
   connected: boolean
   bot: boolean
+  botLevel?: BotLevel | null
   out: boolean
   watching: number | null
 }
@@ -181,6 +182,7 @@ export type RoomMode = 'duel' | 'tournament'
 export interface ClientToServerEvents {
   'room:create': (payload: { name: string; mode?: RoomMode }, ack: Ack<JoinedRoom>) => void
   'room:join': (payload: { code: string; name: string; token?: string; botKey?: string }, ack: Ack<JoinedRoom>) => void
+  'room:join-random': (payload: { name: string }, ack: Ack<JoinedRoom>) => void
   'room:leave': () => void
   'room:add-bot': (payload: { level: BotLevel }, ack: Ack) => void
   'rps:choose': (payload: { element: Element }, ack: Ack) => void

@@ -6,5 +6,5 @@ if (!code) {
   process.exit(1)
 }
 const port = Number(process.env.PORT ?? 3101)
-startBot({ url: `http://localhost:${port}`, code, name: 'Bot' })
+startBot({ url: `http://localhost:${port}`, code, name: 'Partenaire' })
 console.log(`Bot envoyé dans la room ${code}`)

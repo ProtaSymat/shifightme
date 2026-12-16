@@ -126,6 +126,8 @@ export function useRoom() {
     [onJoined],
   )
 
+  const joinRandom = useCallback((name: string) => socket.emit('room:join-random', { name }, onJoined(name)), [onJoined])
+
   const leave = useCallback(() => {
     socket.emit('room:leave')
     reset()
@@ -155,6 +157,7 @@ export function useRoom() {
     error,
     create,
     join,
+    joinRandom,
     leave,
     choose,
     fightReady,

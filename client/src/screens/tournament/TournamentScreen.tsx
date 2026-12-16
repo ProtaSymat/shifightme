@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import type { TournamentPlayer } from '../../../../shared/protocol'
 import { TOURNAMENT, type BotLevel, type MapChoice } from '../../../../shared/rules'
-import { Chalkboard, Classroom, SchoolDesk } from '../../components/Classroom'
+import { BotCard, CHAIR_COLORS, Chalkboard, Classroom, SchoolDesk, seatKindFor } from '../../components/Classroom'
 import { MapPicker } from '../../components/MapPicker'
 import type { ClientTournamentState } from '../../net/useRoom'
 import { useCountdown, useTicker } from '../room/hooks'
@@ -9,10 +10,9 @@ import { Bracket } from './Bracket'
 import { Podium } from './Podium'
 import { STAGE_LABEL, nextMatchFor, startsAt } from './view'
 
-export { watcherNames } from './Bracket'
 import '../screens.css'
 import './tournament.css'
-import { t as tr, tServer } from '../../i18n'
+import { getLang, t as tr, tServer } from '../../i18n'
 import { Rich } from '../../i18n/Rich'
 
 interface Props {
@@ -32,14 +32,14 @@ interface Props {
 
 export function TournamentScreen({ t, playerId, connected, error, onLeave, onAddBot, onKick, onCapacity, onMap, onWatch, onStart, onReset }: Props) {
   const isHost = t.hostId === playerId
+  const [showBracket, setShowBracket] = useState(false)
 
   return (
     <Classroom>
       <main className="room-main tournament-main">
         <header className="room-header">
-          <span className="label-card room-tag">{tr('t.title', { code: t.code })}</span>
           <button className="btn btn-small" onClick={onLeave}>
-            {tr('common.leave')}
+            ← {tr('common.leave')}
           </button>
         </header>
 
@@ -50,11 +50,22 @@ export function TournamentScreen({ t, playerId, connected, error, onLeave, onAdd
         ) : (
           <>
             {t.phase === 'done' ? (
-              <Podium t={t} playerId={playerId} isHost={isHost} onReset={onReset} onLeave={onLeave} />
+              showBracket ? (
+                <>
+                  <button className="btn btn-small kp-back" onClick={() => setShowBracket(false)}>
+                    ← {tr('podium.back')}
+                  </button>
+                  <Bracket t={t} playerId={playerId} onWatch={onWatch} />
+                </>
+              ) : (
+                <Podium t={t} playerId={playerId} isHost={isHost} onReset={onReset} onLeave={onLeave} onBracket={() => setShowBracket(true)} />
+              )
             ) : (
-              <MyStatus t={t} playerId={playerId} />
+              <div className="t-live">
+                <MyStatus t={t} playerId={playerId} />
+                <Bracket t={t} playerId={playerId} onWatch={onWatch} />
+              </div>
             )}
-            <Bracket t={t} playerId={playerId} onWatch={onWatch} />
           </>
         )}
 
@@ -89,86 +100,91 @@ function Lobby({
   const host = t.players.find((p) => p.id === t.hostId)
   const seats = Array.from({ length: t.capacity }, (_, i) => t.players[i] ?? null)
   const minSize = Math.max(TOURNAMENT.minPlayers, t.players.length)
+  const map = t.mapChoice ?? 'random'
+  const picker = (where: string) => <MapPicker key={where} value={map} editable={isHost} onChange={onMap} />
 
   return (
     <>
-      <Chalkboard className="waiting-board">
-        <div className="board-center">
-          <h3>{tr('t.number')}</h3>
-          <div className="chalk-code">{t.code}</div>
-          <p className="chalk-line">
-            {tr('t.enrolled', { n: t.players.length, max: t.capacity })}
-            {!full && <span className="dots">{dots}</span>}
-          </p>
-          <p className="chalk-small">{tr('t.shareCode')}</p>
-          <InviteLink code={t.code} text={tr('t.shareText', { code: t.code })} />
+      <Chalkboard className="t-lobby-board">
+        <div className="board-split">
+          <div className="board-info">
+            <h3>{tr('t.number')}</h3>
+            <div className="chalk-code">{t.code}</div>
+            <p className="chalk-line">
+              {tr('t.enrolled', { n: t.players.length, max: t.capacity })}
+              {!full && <span className="dots">{dots}</span>}
+            </p>
+            <p className="chalk-small">{tr('t.shareCode')}</p>
+            <InviteLink code={t.code} text={tr('t.shareText', { code: t.code })} />
+          </div>
+          <div className={`board-side ${isHost ? 't-board-map' : ''}`}>{picker('board')}</div>
         </div>
       </Chalkboard>
 
-      <div className="t-seats">
-        {seats.map((p, i) => (
-          <div key={p?.id ?? `free-${i}`} className={`t-seat ${p ? 'pop-in' : ''}`}>
-            <SchoolDesk label={p ? seatLabel(p, playerId) : tr('common.freeSeat')} empty={!p}>
-              {p && (p.id === t.hostId || p.bot) && <span className={`t-seat-tag ${p.bot ? 'bot' : 'host'}`}>{p.bot ? tr('common.bot') : tr('t.host')}</span>}
-              {p && isHost && p.id !== playerId && (
-                <button className="t-kick" onClick={() => onKick(p.id)} aria-label={tr('t.kick', { name: p.name })} title={tr('t.kick', { name: p.name })}>
-                  ✕
-                </button>
-              )}
-            </SchoolDesk>
-          </div>
-        ))}
-      </div>
+      <div className={`t-lobby-body ${isHost ? '' : 'guest'}`}>
+        <section className="t-seats" aria-label={tr('t.seatsTitle')}>
+          {seats.map((p, i) => {
+            const kind = seatKindFor(p && { bot: p.bot ? (p.botLevel ?? 'debutant') : false, isMe: p.id === playerId, isHost: p.id === t.hostId })
+            return (
+              <div key={p?.id ?? `free-${i}`} className={`t-seat ${p ? 'pop-in' : ''}`}>
+                <SchoolDesk
+                  kind={kind}
+                  name={p ? seatLabel(p, playerId) : tr('seat.waiting')}
+                  color={p && p.id === playerId ? undefined : CHAIR_COLORS[i % CHAIR_COLORS.length]}
+                  className={p?.id === playerId ? 'mine' : ''}
+                >
+                  {p && isHost && p.id !== playerId && (
+                    <button className="t-kick" onClick={() => onKick(p.id)} aria-label={tr('t.kick', { name: p.name })} title={tr('t.kick', { name: p.name })}>
+                      ✕
+                    </button>
+                  )}
+                </SchoolDesk>
+              </div>
+            )
+          })}
+        </section>
 
-      <div className="t-lobby-actions">
         {isHost ? (
-          <>
+          <aside className="t-host" aria-label={tr('t.hostPanel')}>
             <div className="t-capacity" aria-label={tr('t.seatsLabel')}>
-              {tr('t.seats')}
-              <button className="btn btn-small" disabled={t.capacity <= minSize} onClick={() => onCapacity(t.capacity - 1)} aria-label={tr('t.seatLess')}>
+              <span>{tr('t.seats')}</span>
+              <button className="btn t-step" disabled={t.capacity <= minSize} onClick={() => onCapacity(t.capacity - 1)} aria-label={tr('t.seatLess')}>
                 −
               </button>
               <strong>{t.capacity}</strong>
-              <button
-                className="btn btn-small"
-                disabled={t.capacity >= TOURNAMENT.maxPlayers}
-                onClick={() => onCapacity(t.capacity + 1)}
-                aria-label={tr('t.seatMore')}
-              >
+              <button className="btn t-step" disabled={t.capacity >= TOURNAMENT.maxPlayers} onClick={() => onCapacity(t.capacity + 1)} aria-label={tr('t.seatMore')}>
                 +
               </button>
+              <span className="t-capacity-max">{tr('t.max', { n: TOURNAMENT.maxPlayers })}</span>
+            </div>
+            <div className="t-aside-map">
+              <span className="t-aside-label">{tr('t.decor')}</span>
+              {picker('aside')}
             </div>
             {!full && (
-              <div className="t-bot-notes">
-                <span className="bot-title">{tr('t.fillBot')}</span>
-                <button className="sticky bot-note bot-easy" onClick={() => onAddBot('debutant')}>
-                  {tr('common.easy')}
-                </button>
-                <button className="sticky bot-note bot-hard" onClick={() => onAddBot('expert')}>
-                  {tr('common.hard')}
-                </button>
+              <div className="t-fill">
+                <span className="t-aside-label">
+                  <span className="t-fill-long">{tr('t.fillBot')}</span>
+                  <span className="t-fill-short">{tr('t.fillBotShort')}</span>
+                </span>
+                <div className="t-fill-cards">
+                  <BotCard compact level="debutant" title={tr('common.easy')} onClick={() => onAddBot('debutant')} />
+                  <BotCard compact level="expert" title={tr('common.hard')} onClick={() => onAddBot('expert')} />
+                </div>
               </div>
             )}
-            <MapPicker value={t.mapChoice ?? 'random'} editable onChange={onMap} />
-            <div className="t-start">
-              <button className="btn btn-green t-start-btn" disabled={!enough} onClick={onStart}>
-                {tr('t.start')}
-              </button>
-              <span className="t-start-hint">
-                {enough
-                  ? tr(t.players.length > 4 ? 't.planBig' : 't.planSmall', { n: t.players.length })
-                  : tr('t.needMore', { n: TOURNAMENT.minPlayers })}
-              </span>
-            </div>
-          </>
+            <button className="btn btn-green t-start-btn" disabled={!enough} onClick={onStart}>
+              {tr('t.start')}
+            </button>
+            {!enough && <span className="t-start-hint">{tr('t.needMore', { n: TOURNAMENT.minPlayers })}</span>}
+          </aside>
         ) : (
-          <>
+          <aside className="t-host">
             <div className="sticky t-wait-note">
               <Rich k="t.waitHost" params={{ name: host?.name ?? tr('t.theHost') }} />
               {dots}
             </div>
-            <MapPicker value={t.mapChoice ?? 'random'} editable={false} onChange={onMap} />
-          </>
+          </aside>
         )}
       </div>
     </>
@@ -183,31 +199,40 @@ function MyStatus({ t, playerId }: { t: ClientTournamentState; playerId: string 
   const next = nextMatchFor(t, playerId)
   const seconds = useCountdown(next ? startsAt(t, next) : null)
   const name = (id: string | null) => t.players.find((p) => p.id === id)?.name ?? '?'
+  const busy = t.matches.some((m) => m.status === 'playing' && m.players.includes(playerId))
+  const live = busy ? undefined : t.matches.find((m) => m.status === 'playing' && !m.players.includes(playerId) && m.players.every((id) => id !== null))
 
-  let text: string
+  let title: string
   let tone = ''
+  let count: string | null = null
   if (next) {
     const opponent = name(next.players.find((id) => id !== playerId) ?? null)
-    text =
-      next.status === 'playing' || seconds === 0
-        ? tr('t.go', { stage: STAGE_LABEL[next.stage].toLowerCase(), name: opponent })
-        : tr('t.next', { stage: STAGE_LABEL[next.stage], name: opponent, n: seconds ?? '…' })
+    if (next.status === 'playing' || seconds === 0) {
+      title = tr('t.go', { stage: STAGE_LABEL[next.stage].toLowerCase(), name: opponent })
+    } else {
+      title = tr('t.nextVs', { stage: getLang() === 'de' ? STAGE_LABEL[next.stage] : STAGE_LABEL[next.stage].toLowerCase(), name: opponent })
+      count = seconds === null ? '…' : tr('t.seconds', { n: seconds })
+    }
     tone = 'yellow-note'
   } else {
     const last = [...t.matches].reverse().find((m) => m.status === 'done' && m.players.includes(playerId))
-    if (!last) text = tr('t.first')
-    else if (last.stage === 'petite-finale') text = last.winner === playerId ? tr('t.third') : tr('t.fourth')
-    else if (last.winner === playerId) text = tr('t.qualified')
-    else if (last.stage === 'demi') text = tr('t.toSmall')
+    if (!last) title = tr('t.first')
+    else if (last.stage === 'petite-finale') title = last.winner === playerId ? tr('t.third') : tr('t.fourth')
+    else if (last.winner === playerId) title = tr('t.qualified')
+    else if (last.stage === 'demi') title = tr('t.toSmall')
     else {
-      text = tr('t.out', { stage: STAGE_LABEL[last.stage].toLowerCase() })
+      title = tr('t.out', { stage: STAGE_LABEL[last.stage].toLowerCase() })
       tone = 'pink'
     }
   }
 
   return (
     <div className={`sticky t-status ${tone}`} aria-live="polite">
-      {text}
+      {count && <span className="t-status-count">{count}</span>}
+      <span className="t-status-text">
+        <span className="t-status-title">{title}</span>
+        {live && <span className="t-status-sub">{tr('t.meanwhile', { a: name(live.players[0]), b: name(live.players[1]) })}</span>}
+      </span>
     </div>
   )
 }

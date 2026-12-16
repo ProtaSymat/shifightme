@@ -2,3 +2,5 @@ node_modules
 dist
 .env
 *.Zone.Identifier
+
+server/banned-names.txt

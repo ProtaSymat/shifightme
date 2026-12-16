@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 import type { BotLevel } from '../../../../../shared/rules'
 import { Backdrop } from './Backdrop'
-import { loadFrames, robotFrame } from './handArt'
+import { loadFrames } from './handArt'
 import {
   NO_FX,
   fitCanvas,
-  ledLevel,
+  ledOn,
   blendPose,
   drawFx,
   drawHand,
@@ -44,7 +44,7 @@ export function RpsStage({ reveal, bots }: Props) {
   useEffect(() => {
     const canvas = ref.current!
     const ctx = canvas.getContext('2d')!
-    const frames = loadFrames()
+    for (const level of Object.values(botsRef.current)) loadFrames(level ?? 'humain')
     const last: Record<Side, Pose> = { me: idlePose(0, 'me'), opponent: idlePose(0, 'opponent') }
     let from = { ...last }
     let wasRevealing = false
@@ -93,8 +93,8 @@ export function RpsStage({ reveal, bots }: Props) {
       for (const side of order) {
         const level = botsRef.current[side]
         const name = last[side].frame
-        const img = (level && robotFrame(name)) || frames[name]
-        drawHand(ctx, img, layout, side, last[side], level === 'expert' ? ledLevel(now) : null)
+        const img = loadFrames(level ?? 'humain')[name]
+        drawHand(ctx, img, layout, side, last[side], level ? { level, on: ledOn(now) } : null)
       }
       drawFx(ctx, layout, fx)
 

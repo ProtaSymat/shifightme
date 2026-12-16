@@ -7,8 +7,8 @@ Le premier à gagner **2 manches** de chifoumi remporte le **bonus** : on passe 
 
 Style **cahier d’écolier en stop motion** :
 
-- **Accueil** sur une page à grands carreaux (Seyès). Le logo CHIFOUMI arrive image par image, puis un flash colle l’autocollant **FIGHT** sur « FOU » (clic sur le logo pour rejouer).
-- **Salles** en salle de classe : tableau vert à la craie, frise de l’alphabet, pupitres.
+- **Accueil** sur une page à grands carreaux (Seyès). Le logo CHIFOUMI en papier mâché arrive, puis l’autocollant **FIGHT** s’écrase d’un coup sur « FOU » ; ensuite les deux flottent ensemble, comme collés (clic sur le logo pour rejouer).
+- **Salles** en salle de classe : tableau vert à la craie (code, lien, choix du décor), pupitres avec l’état de chaque place, parquet. Le bouton **« Rejoindre une salle au hasard »** de l’accueil envoie dans une salle de duel ouverte où quelqu’un attend.
 - **Chifoumi** : des mains en pixel art secouent « CHI… FOU… MI ! » puis se déplient en stop motion pour former le signe.
 - **Combat** : feuille Seyès perforée en fond, plateformes en crayons ou stylos tirés au hasard (même tirage chez les deux joueurs grâce à une graine envoyée par le serveur), personnages dessinés.
 - L’effet stop motion vient du « boil » : les contours alternent entre trois versions légèrement différentes, environ 8 fois par seconde.
@@ -27,7 +27,7 @@ npm run dev
 
 ### Tester seul : le bot d’entraînement
 
-En dev, la salle d’attente propose **« Jouer contre un bot (test) »**. Le bot rejoint la room comme un vrai joueur (même serveur, mêmes messages) : il choisit au hasard au chifoumi, puis en combat il te poursuit, attaque, se rattrape au bord et utilise son ult quand tu as beaucoup de dégâts. Il demande la revanche tout seul. Au chifoumi, la main d’un bot est grisée et porte un brassard en métal au poignet ; celui du bot expert a en plus un voyant rouge qui clignote.
+En dev, la salle d’attente propose **« Jouer contre un bot (test) »**. Le bot rejoint la room comme un vrai joueur (même serveur, mêmes messages) : il choisit au hasard au chifoumi, puis en combat il te poursuit, attaque, se rattrape au bord et utilise son ult quand tu as beaucoup de dégâts. Il demande la revanche tout seul. Au chifoumi, le joueur a un bras en chemise blanche ; le bot débutant a un bras de robot en acier clair avec un voyant bleu, le bot expert un bras en acier sombre avec un voyant rouge (les voyants clignotent). Ces bras sont générés depuis les photos de `client/src/assets/hands` par `tools/hands`.
 
 On peut aussi l’envoyer dans une room existante : `npm run bot -- CODE`. Le bouton est désactivé en production.
 

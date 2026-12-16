@@ -111,9 +111,8 @@ export function RoomScreen({ state, mySlot, tournament, connected, error, onChoo
     <Classroom>
       <main className="room-main">
         <header className="room-header">
-          <span className="label-card room-tag">{t('room.title', { code: state.code })}</span>
           <button className="btn btn-small" onClick={onLeave}>
-            {t('common.leave')}
+            ← {t('common.leave')}
           </button>
         </header>
 

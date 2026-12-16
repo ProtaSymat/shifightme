@@ -1,0 +1,183 @@
+/* Pupil seat: chip, desk drawing, name plate. */
+.school-desk {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 300px;
+}
+.seat-chip {
+  font-family: var(--font-title);
+  font-size: 1.1rem;
+  line-height: 1.2;
+  padding: 3px 14px;
+  border: var(--stroke-sm) solid var(--ink);
+  border-radius: 999px;
+  background: var(--c-green);
+  color: #fff;
+  text-shadow: 1px 1px 0 var(--ink);
+  white-space: nowrap;
+}
+.seat-host .seat-chip {
+  background: #ffd23f;
+  color: var(--ink);
+  text-shadow: none;
+}
+.seat-bot-easy .seat-chip {
+  background: #c9cfd6;
+  color: var(--ink);
+  text-shadow: none;
+}
+.seat-bot-hard .seat-chip {
+  background: #1b1530;
+  border-color: #1b1530;
+  text-shadow: none;
+}
+.seat-free .seat-chip {
+  background: #fff;
+  color: var(--wood-dark);
+  border-style: dashed;
+  border-color: var(--wood-dark);
+  text-shadow: none;
+}
+.seat-desk {
+  position: relative;
+  width: 260px;
+  height: 190px;
+}
+.desk-art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.seat-name {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  translate: -50% 0;
+  max-width: 112%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 4px 18px;
+  font-family: var(--font-title);
+  font-size: 1.5rem;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--ink);
+  background: #fff;
+  border: var(--stroke) solid var(--ink);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+}
+.seat-me .seat-name,
+.seat-host.mine .seat-name {
+  color: var(--ink-blue);
+  border-color: var(--ink-blue);
+}
+.seat-bot-easy .seat-name {
+  color: #3d434a;
+  background: #eef0f3;
+  border-color: #5c5c5c;
+}
+.seat-bot-hard .seat-name {
+  color: #1b1530;
+  background: #eef0f3;
+  border-color: #1b1530;
+}
+.seat-free .seat-name {
+  font-size: 1.15rem;
+  color: var(--wood-dark);
+  background: #fdfbf4;
+  border: var(--stroke) dashed var(--wood-dark);
+  box-shadow: none;
+}
+
+/* "Play against a bot" cards. */
+.bot-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 10px 14px;
+  font-family: var(--font-hand);
+  color: var(--ink);
+  background: #fff;
+  border: var(--stroke) solid var(--ink);
+  border-radius: var(--wobbly);
+  box-shadow: var(--shadow);
+  rotate: -1deg;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.bot-card:hover {
+  transform: rotate(1deg) scale(1.03);
+}
+.bot-card:active {
+  transform: translate(2px, 3px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.bot-card-expert {
+  color: #fff;
+  background: #1b1530;
+  border-color: #1b1530;
+  box-shadow: 3px 4px 0 #cc1a45;
+  rotate: 0.8deg;
+}
+.bot-card-expert:active {
+  box-shadow: 1px 1px 0 #cc1a45;
+}
+.bot-icon {
+  flex: none;
+}
+.bot-card-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  min-width: 0;
+}
+.bot-card-title {
+  font-family: var(--font-title);
+  font-size: 1.4rem;
+}
+.bot-card-short {
+  display: none;
+}
+.bot-card-hint {
+  font-size: 1.05rem;
+  color: #555;
+}
+.bot-card-expert .bot-card-hint {
+  color: #d6d2e6;
+}
+.bot-card.compact {
+  gap: 8px;
+  padding: 6px 10px;
+}
+.bot-card.compact .bot-card-title {
+  font-size: 1.15rem;
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .bot-card {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .bot-card .bot-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .bot-card-title {
+    font-size: 1.05rem;
+  }
+  .bot-card-hint {
+    font-size: 0.85rem;
+  }
+  .bot-card-long {
+    display: none;
+  }
+  .bot-card-short {
+    display: inline;
+  }
+}

@@ -23,6 +23,7 @@ import {
   type MapChoice,
   type Slot,
 } from '../shared/rules'
+import { NAME_REFUSED, isNameAllowed } from './names'
 
 const KO_DEBOUNCE_MS = 1500
 
@@ -113,6 +114,10 @@ export class Room {
     return this.players.some((p) => p === null)
   }
 
+  get hasConnectedPlayer(): boolean {
+    return this.players.some((p) => p !== null && p.connected)
+  }
+
   get isEmpty(): boolean {
     return this.players.every((p) => p === null)
   }
@@ -124,6 +129,7 @@ export class Room {
   addPlayer(name: string, bot: BotLevel | null = null): Result<{ slot: Slot; token: string }> {
     const slot = this.players.findIndex((p) => p === null)
     if (slot === -1) return { ok: false, error: 'La room est pleine.' }
+    if (!bot && !isNameAllowed(String(name ?? ''))) return { ok: false, error: NAME_REFUSED }
     const player: Player = {
       slot: slot as Slot,
       name: sanitizeName(name, bot ? 24 : 16),

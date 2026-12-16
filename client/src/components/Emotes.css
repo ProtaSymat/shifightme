@@ -37,7 +37,7 @@
 .emote-picker {
   position: fixed;
   left: 12px;
-  bottom: 118px;
+  bottom: 170px;
   z-index: 45;
   display: flex;
   flex-direction: column-reverse;

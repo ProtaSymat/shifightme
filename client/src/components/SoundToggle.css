@@ -1,17 +1,17 @@
 .sound-toggle {
   position: fixed;
   left: 12px;
-  bottom: 12px;
+  bottom: 64px;
   z-index: 50;
   width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
-  border: 3px solid var(--ink);
+  border: var(--stroke) solid var(--ink);
   border-radius: 50%;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition: transform 150ms ease;
 }
@@ -22,9 +22,8 @@
 @media (max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
   .sound-toggle {
     left: 5px;
-    bottom: 8px;
+    bottom: 50px;
     width: 36px;
     height: 36px;
-    border-width: 2px;
   }
 }

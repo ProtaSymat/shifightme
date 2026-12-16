@@ -1,0 +1,98 @@
+.credits {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.credits-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-title);
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--stroke) solid var(--ink);
+  border-radius: 50%;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+.credits-btn:hover {
+  transform: scale(1.08) rotate(4deg);
+}
+.credits-tip {
+  position: relative;
+  padding: 6px 12px;
+  font-family: var(--font-hand);
+  font-size: 1.05rem;
+  white-space: nowrap;
+  color: var(--ink);
+  background: #fff;
+  border: var(--stroke) solid var(--ink);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  visibility: hidden;
+  translate: -6px 0;
+  transition:
+    opacity 150ms ease,
+    translate 150ms ease,
+    visibility 0s linear 150ms;
+}
+.credits-tip::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  translate: 0 -50%;
+  rotate: 45deg;
+  background: #fff;
+  border-left: var(--stroke) solid var(--ink);
+  border-bottom: var(--stroke) solid var(--ink);
+}
+.credits-tip a {
+  font-family: var(--font-title);
+  color: var(--ink-blue);
+}
+.credits-tip a:hover {
+  color: var(--red-pen);
+}
+.credits.open .credits-tip,
+.credits:hover .credits-tip,
+.credits:focus-within .credits-tip {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+  transition:
+    opacity 150ms ease,
+    translate 150ms ease;
+}
+
+@media (max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+  .credits {
+    left: 5px;
+    bottom: 8px;
+  }
+  .credits-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 1.25rem;
+  }
+  .credits-tip {
+    font-size: 0.95rem;
+  }
+}
+
+/* Touch fights move the corner buttons to the top; the credit stays out of the way there. */
+.touch-fight .credits {
+  display: none;
+}

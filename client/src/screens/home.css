@@ -1,0 +1,442 @@
+.home {
+  width: 100%;
+  max-width: 1240px;
+  margin: auto;
+  padding: 24px 40px 24px 120px;
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 24px 56px;
+}
+.home-left {
+  grid-row: 1 / span 2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.home-brand {
+  position: relative;
+  width: min(460px, 100%);
+}
+.home-brand .logo {
+  width: 100%;
+}
+.home .tagline {
+  font-size: 1.4rem;
+  text-align: left;
+}
+
+.home-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  --tilt: -0.6deg;
+  padding: 22px 26px;
+}
+.name-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 1.2rem;
+}
+.name-row .field {
+  flex: 1;
+}
+/* Controls inside the card stay parallel to each other; the card itself carries the tilt. */
+.home-card .btn {
+  --tilt: 0deg;
+}
+.home-create {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.home-create .btn {
+  min-height: 60px;
+}
+.home-create-duel {
+  flex: 2 1 220px;
+  font-size: 1.3rem;
+}
+.home-create-tournament {
+  flex: 1 1 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+}
+.home-create-tournament small {
+  font-size: 0.75em;
+}
+.home-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-blue);
+  font-size: 0.95rem;
+}
+.home-or::before,
+.home-or::after {
+  content: '';
+  flex: 1;
+  border-top: var(--stroke-sm) dashed rgba(31, 63, 154, 0.35);
+}
+.join-row {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+.join-row .code-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.btn-outline {
+  --bg: #fff;
+  --tilt: 0deg;
+  color: #1f6f74;
+  border: var(--stroke) dashed #1f6f74;
+  box-shadow: none;
+}
+.btn-outline:disabled {
+  opacity: 0.7;
+}
+.home-random {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 54px;
+}
+.home-random-dice {
+  flex: none;
+  rotate: -10deg;
+}
+.home-random-short {
+  display: none;
+}
+.home-status p {
+  margin: 0;
+  text-align: center;
+}
+
+.home-polaroid {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  justify-self: stretch;
+  width: auto;
+  margin: 0;
+  padding: 14px 14px 44px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 2px 6px 12px rgba(0, 0, 0, 0.18);
+  rotate: 3deg;
+}
+.home-polaroid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border: var(--stroke) solid var(--ink);
+  background: var(--ink);
+}
+.home-polaroid-tape {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  width: 110px;
+  height: 26px;
+  translate: -50% 0;
+  rotate: -3deg;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.home-duel {
+  display: none;
+}
+
+.home-steps {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.home-steps li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 18px;
+  background: #fff;
+  border: var(--stroke) solid var(--ink);
+  border-radius: var(--wobbly);
+  box-shadow: var(--shadow);
+  rotate: -1deg;
+}
+.home-steps li:nth-child(2) {
+  rotate: 0.8deg;
+}
+.home-steps li:nth-child(3) {
+  rotate: -0.6deg;
+}
+.home-steps h2 {
+  font-size: 1.2rem;
+  color: var(--ink-blue);
+}
+.home-steps h2 span {
+  color: var(--red-pen);
+}
+.home-steps p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+.home-step-art {
+  flex: none;
+  width: 96px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.home-step-hand {
+  background: no-repeat -56px -8px / 156px auto;
+}
+.home-step-scene {
+  width: 116px;
+  margin: 0 -10px 0 -10px;
+  object-fit: contain;
+}
+.home-step-star {
+  white-space: nowrap;
+  padding: 6px 10px;
+  font-family: var(--font-title);
+  font-size: 1rem;
+  text-align: center;
+  background: #ffd23f;
+  border: var(--stroke) solid var(--ink);
+  border-radius: 8px;
+  rotate: -6deg;
+}
+
+/* Narrower screens: one column, the steps as three small tiles under the form. */
+@media (max-width: 1100px) {
+  .home {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    max-width: 720px;
+    gap: 16px;
+  }
+  .home-left {
+    grid-row: auto;
+  }
+  .home-polaroid {
+    display: none;
+  }
+  .home-steps {
+    grid-column: 1;
+    grid-row: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .home-steps li {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+    padding: 8px 10px;
+  }
+}
+
+@media (max-width: 720px) {
+  .home {
+    padding: 14px 12px 14px 54px;
+    gap: 12px;
+  }
+  .home-left {
+    gap: 8px;
+  }
+  .home-brand {
+    width: min(270px, 100%);
+    align-self: center;
+  }
+  .home .tagline {
+    font-size: 1rem;
+    text-align: center;
+  }
+  .home-duel {
+    display: block;
+    position: relative;
+    height: 112px;
+    flex: none;
+  }
+  .home-duel img {
+    position: absolute;
+  }
+  .home-duel-me,
+  .home-duel-them {
+    top: 10px;
+    width: 88px;
+  }
+  .home-duel-me {
+    left: 26px;
+  }
+  .home-duel-them {
+    right: 26px;
+    transform: scaleX(-1);
+  }
+  .home-duel-ground {
+    left: 0;
+    top: 84px;
+    width: 100%;
+  }
+  .home-duel-vs {
+    position: absolute;
+    left: 50%;
+    top: 26px;
+    translate: -50% 0;
+    rotate: -8deg;
+    font-family: var(--font-title);
+    font-size: 2rem;
+    color: #ffd23f;
+    -webkit-text-stroke: var(--stroke-sm) var(--ink);
+    paint-order: stroke fill;
+  }
+  .home-card {
+    gap: 10px;
+    padding: 12px 14px;
+    --tilt: 0deg;
+  }
+  .name-row {
+    font-size: 1.05rem;
+  }
+  .home-create {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .home-create .btn {
+    flex: none;
+    min-height: 48px;
+  }
+  .home-create-tournament {
+    flex-direction: row;
+    justify-content: center;
+    gap: 0.4em;
+  }
+  .home-create-tournament small::before {
+    content: '(';
+  }
+  .home-create-tournament small::after {
+    content: ')';
+  }
+  .home-or {
+    font-size: 0.85rem;
+  }
+  .join-row .code-input {
+    font-size: 1.5rem;
+  }
+  .home-random {
+    min-height: 46px;
+  }
+  .home-random-long {
+    display: none;
+  }
+  .home-random-short {
+    display: inline;
+  }
+  .home-steps {
+    gap: 6px;
+  }
+  .home-steps li {
+    padding: 6px 4px;
+    box-shadow: var(--shadow-sm);
+  }
+  .home-steps h2 {
+    font-size: 0.95rem;
+  }
+  .home-steps p {
+    font-size: 0.72rem;
+    line-height: 1.1;
+  }
+  .home-step-art {
+    width: 64px;
+    height: 44px;
+  }
+  .home-step-hand {
+    background-position: -36px -6px;
+    background-size: 104px auto;
+  }
+  .home-step-scene {
+    width: 76px;
+    margin: 0 -6px;
+  }
+  .home-step-star {
+    padding: 3px 6px;
+    font-size: 0.75rem;
+  }
+}
+
+/* Phones held sideways: form on the left, steps on the right. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .home {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+    grid-template-rows: none;
+    max-width: none;
+    padding: 10px 20px 10px 96px;
+    gap: 12px 24px;
+  }
+  .home-left {
+    grid-row: auto;
+  }
+  .home-duel,
+  .home-polaroid {
+    display: none;
+  }
+  .home-steps {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-steps li {
+    flex-direction: row;
+    text-align: left;
+  }
+  .home-left {
+    gap: 6px;
+  }
+  .home-brand {
+    width: 230px;
+  }
+  .home .tagline {
+    font-size: 0.95rem;
+  }
+  .home-card {
+    gap: 8px;
+    padding: 10px 14px;
+  }
+  .home-create .btn {
+    min-height: 44px;
+  }
+  .home-create-tournament {
+    flex-direction: row;
+    justify-content: center;
+    gap: 0.4em;
+  }
+  .join-row .code-input {
+    font-size: 1.4rem;
+  }
+  .home-random {
+    min-height: 42px;
+  }
+}

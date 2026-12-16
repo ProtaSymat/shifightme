@@ -1,10 +1,12 @@
+import { useState } from 'react'
 import type { PublicPlayer } from '../../../../shared/protocol'
 import type { BotLevel, MapChoice } from '../../../../shared/rules'
-import { Chalkboard, SchoolDesk } from '../../components/Classroom'
+import { BotCard, Chalkboard, SchoolDesk } from '../../components/Classroom'
 import { MapPicker } from '../../components/MapPicker'
 import { useTicker } from './hooks'
 import { IS_TOUCH } from '../../device'
 import { t } from '../../i18n'
+import { Rich } from '../../i18n/Rich'
 
 interface Props {
   code: string
@@ -19,53 +21,71 @@ export function Waiting({ code, me, map, onAddBot, onMap }: Props) {
 
   return (
     <>
-      <Chalkboard className="waiting-board">
-        <div className="board-center">
-          <h3>Salle n°</h3>
-          <div className="chalk-code">{code}</div>
-          <p className="chalk-line">
-            {t('room.waiting')}<span className="dots">{dots}</span>
-          </p>
-          <p className="chalk-small">{t('room.giveCode')}</p>
-          <InviteLink code={code} text={t('room.shareText', { code })} />
-          <MapPicker value={map} editable onChange={onMap} compact />
+      <Chalkboard className="room-board">
+        <div className="board-split">
+          <div className="board-info">
+            <h3>{t('room.number')}</h3>
+            <div className="chalk-code">{code}</div>
+            <p className="chalk-line">
+              {t('room.waiting')}
+              <span className="dots">{dots}</span>
+            </p>
+            <p className="chalk-small">{t('room.giveCode')}</p>
+            <InviteLink code={code} text={t('room.shareText', { code })} />
+          </div>
+          <div className="board-side">
+            <MapPicker value={map} editable onChange={onMap} />
+          </div>
         </div>
       </Chalkboard>
 
-      <div className="desks">
-        <SchoolDesk label={t('common.you', { name: me.name })} />
-        <SchoolDesk label={t('common.freeSeat')} empty>
-          <div className="bot-notes">
-            <span className="bot-title">{t('room.botTitle')}</span>
-            <button className="sticky bot-note bot-easy" onClick={() => onAddBot('debutant')}>
-              {t('common.easy')}
-              <br />
-              <small>{t('room.easyHint')}</small>
-            </button>
-            <button className="sticky bot-note bot-hard" onClick={() => onAddBot('expert')}>
-              {t('common.hard')}
-              <br />
-              <small>{t('room.hardHint')}</small>
-            </button>
+      <section className="duel-seats" aria-label={t('room.players')}>
+        <div className="duel-desks">
+          <SchoolDesk kind="me" name={me.name} className="duel-desk" />
+          <span className="duel-vs" aria-hidden>
+            VS
+          </span>
+          <SchoolDesk kind="free" name={t('seat.waiting')} className="duel-desk" />
+        </div>
+        <div className="duel-bots">
+          <p className="duel-bots-title">
+            <Rich k="room.botTitle" />
+          </p>
+          <div className="duel-bot-cards">
+            <BotCard level="debutant" title={t('room.botEasy')} short={t('common.easy')} hint={t('room.easyHint')} onClick={() => onAddBot('debutant')} />
+            <BotCard level="expert" title={t('room.botHard')} short={t('common.hard')} hint={t('room.hardHint')} onClick={() => onAddBot('expert')} />
           </div>
-        </SchoolDesk>
-      </div>
+        </div>
+      </section>
     </>
   )
 }
 
 export function InviteLink({ code, text }: { code: string; text: string }) {
+  const [copied, setCopied] = useState(false)
   const link = `${location.origin}${location.pathname}?room=${code}`
+  const canShare = IS_TOUCH && !!navigator.share
   return (
     <div className="link-row">
       <code>{link}</code>
-      {IS_TOUCH && navigator.share ? (
+      {canShare ? (
         <button className="btn btn-small" onClick={() => navigator.share({ title: 'Chifoumi', text, url: link }).catch(() => {})}>
           {t('room.share')}
         </button>
       ) : (
-        <button className="btn btn-small" onClick={() => navigator.clipboard?.writeText(link)}>
-          {t('room.copy')}
+        <button
+          className="btn btn-small"
+          onClick={() => {
+            navigator.clipboard
+              ?.writeText(link)
+              .then(() => {
+                setCopied(true)
+                setTimeout(() => setCopied(false), 1600)
+              })
+              .catch(() => {})
+          }}
+        >
+          {copied ? t('room.copied') : t('room.copy')}
         </button>
       )}
     </div>

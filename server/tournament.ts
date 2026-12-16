@@ -9,6 +9,7 @@ import type {
   TournamentState,
 } from '../shared/protocol'
 import { PENCIL_CASE, TOURNAMENT, isMapChoice, type BotLevel, type MapChoice, type Slot } from '../shared/rules'
+import { NAME_REFUSED, isNameAllowed } from './names'
 
 interface Player {
   id: string
@@ -106,6 +107,7 @@ export class Tournament {
     const bot = botLevel !== null
     if (this.phase !== 'lobby') return { ok: false, error: 'Le tournoi a déjà commencé.' }
     if (this.players.length >= this.capacity) return { ok: false, error: 'Le tournoi est complet.' }
+    if (!bot && !isNameAllowed(String(name ?? ''))) return { ok: false, error: NAME_REFUSED }
     const player: Player = {
       id: randomUUID().slice(0, 8),
       name: uniqueName(bot ? String(name).slice(0, 24) : sanitizeName(name), this.players),
@@ -278,6 +280,7 @@ export class Tournament {
         name: p.name,
         connected: p.connected,
         bot: p.bot,
+        botLevel: p.botLevel,
         out: p.out,
         watching: p.watching,
       })),

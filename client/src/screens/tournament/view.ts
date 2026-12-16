@@ -34,3 +34,7 @@ export function startsAt(t: ClientTournamentState, match: BracketMatch): number 
 export function nextMatchFor(t: ClientTournamentState, playerId: string): BracketMatch | null {
   return t.matches.find((m) => (m.status === 'ready' || m.status === 'playing') && m.players.includes(playerId)) ?? null
 }
+
+export function watcherNames(t: ClientTournamentState, matchId: number): string[] {
+  return t.players.filter((p) => p.watching === matchId && !p.out).map((p) => p.name)
+}

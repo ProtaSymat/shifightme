@@ -1,16 +1,35 @@
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useRoom } from './net/useRoom'
 import { Home } from './screens/Home'
-import { RoomScreen } from './screens/RoomScreen'
-import { TournamentScreen, watcherNames } from './screens/tournament/TournamentScreen'
-import { currentMatchView } from './screens/tournament/view'
-import { WatchScreen } from './screens/tournament/WatchScreen'
+import { currentMatchView, watcherNames } from './screens/tournament/view'
 import { SoundToggle } from './components/SoundToggle'
 import { LangPicker } from './components/LangPicker'
+import { Credits } from './components/Credits'
 import { useLang } from './i18n'
 import { useSoundtrack } from './audio/useSoundtrack'
 
+// Only the home page ships in the first download; the other screens arrive in the background right after.
+const loadRoom = () => import('./screens/RoomScreen')
+const loadTournament = () => import('./screens/tournament/TournamentScreen')
+const loadWatch = () => import('./screens/tournament/WatchScreen')
+const RoomScreen = lazy(() => loadRoom().then((m) => ({ default: m.RoomScreen })))
+const TournamentScreen = lazy(() => loadTournament().then((m) => ({ default: m.TournamentScreen })))
+const WatchScreen = lazy(() => loadWatch().then((m) => ({ default: m.WatchScreen })))
+
+function usePrefetchScreens() {
+  useEffect(() => {
+    const prefetch = () => void Promise.all([loadRoom(), loadTournament(), loadWatch()]).catch(() => {})
+    if ('requestIdleCallback' in window) {
+      const id = requestIdleCallback(prefetch, { timeout: 2500 })
+      return () => cancelIdleCallback(id)
+    }
+    const id = setTimeout(prefetch, 1200)
+    return () => clearTimeout(id)
+  }, [])
+}
+
 export function App() {
+  usePrefetchScreens()
   useLang()
   const room = useRoom()
   const [dismissed, setDismissed] = useState<string | null>(null)
@@ -79,14 +98,15 @@ export function App() {
   } else if (inDuel) {
     screen = <RoomScreen state={room.state!} mySlot={room.slot!} {...roomHandlers} />
   } else {
-    screen = <Home connected={room.connected} error={room.error} onCreate={room.create} onJoin={room.join} />
+    screen = <Home connected={room.connected} error={room.error} onCreate={room.create} onJoin={room.join} onJoinRandom={room.joinRandom} />
   }
 
   return (
     <>
-      {screen}
+      <Suspense fallback={null}>{screen}</Suspense>
       <LangPicker />
       <SoundToggle />
+      <Credits />
     </>
   )
 }

@@ -1,5 +1,6 @@
 import type { Element } from '../../../../../shared/rules'
-import { ANCHOR, ARM_ANGLE, ELBOW, FIST_H, FIST_REACH, LED_SPOT, REVEAL_FRAMES, type FrameName } from './handArt'
+import type { BotLevel } from '../../../../../shared/rules'
+import { ANCHOR, ARM_ANGLE, ELBOW, FIST_H, FIST_REACH, LED, REVEAL_FRAMES, type FrameName } from './handArt'
 
 export const PIXEL_H = 300
 const MAX_SCALE = 4
@@ -24,48 +25,29 @@ export function fitCanvas(canvas: HTMLCanvasElement): CanvasSize {
   return { w, h: PIXEL_H, scale }
 }
 
-export function ledLevel(now: number) {
-  const phase = (now % 1100) / 1100
-  if (phase < 0.08) return phase / 0.08
-  if (phase < 0.5) return 1
-  if (phase < 0.6) return 1 - (phase - 0.5) / 0.1
-  return 0
+/** Robot wrist light: on for half a second, off for the rest of each beat. */
+export function ledOn(now: number) {
+  return now % 1100 < 600
 }
 
-function drawLed(ctx: CanvasRenderingContext2D, level: number) {
-  const x = LED_SPOT.x - ANCHOR.x
-  const y = LED_SPOT.y - ANCHOR.y
-  const well = ctx.createRadialGradient(x, y, 4, x, y, 11)
-  well.addColorStop(0, '#0d0f13')
-  well.addColorStop(0.7, '#2a2f36')
-  well.addColorStop(1, 'rgba(255,255,255,0.45)')
-  ctx.fillStyle = well
-  ctx.beginPath()
-  ctx.arc(x, y, 11, 0, Math.PI * 2)
-  ctx.fill()
-  const dome = ctx.createRadialGradient(x - 2.2, y - 2.6, 0.5, x, y, 7.5)
-  dome.addColorStop(0, `rgb(255,${150 + 90 * level},${150 + 90 * level})`)
-  dome.addColorStop(0.35, `rgb(${120 + 135 * level},${10 + 30 * level},${14 + 30 * level})`)
-  dome.addColorStop(1, `rgb(${40 + 60 * level},4,6)`)
-  ctx.fillStyle = dome
-  ctx.beginPath()
-  ctx.arc(x, y, 7.5, 0, Math.PI * 2)
-  ctx.fill()
-  if (level > 0.02) {
-    const prev = ctx.globalCompositeOperation
-    ctx.globalCompositeOperation = 'lighter'
-    const glow = ctx.createRadialGradient(x, y, 2, x, y, 34)
-    glow.addColorStop(0, `rgba(255,60,50,${0.75 * level})`)
-    glow.addColorStop(0.4, `rgba(255,30,30,${0.25 * level})`)
-    glow.addColorStop(1, 'rgba(255,0,0,0)')
-    ctx.fillStyle = glow
-    ctx.fillRect(x - 34, y - 34, 68, 68)
-    ctx.globalCompositeOperation = prev
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.85)'
-  ctx.beginPath()
-  ctx.arc(x - 2.4, y - 2.8, 1.6, 0, Math.PI * 2)
-  ctx.fill()
+export interface Led {
+  level: BotLevel
+  on: boolean
+}
+
+/** The light is drawn lit in the images; switching it off paints the dark plate over it. */
+function drawLedOff(ctx: CanvasRenderingContext2D, level: BotLevel) {
+  ctx.save()
+  ctx.translate(LED.x - ANCHOR.x, LED.y - ANCHOR.y)
+  ctx.rotate(LED.tilt)
+  const half = LED.size / 2
+  ctx.fillStyle = LED.off[level]
+  ctx.strokeStyle = LED.ink[level]
+  ctx.lineWidth = 9
+  ctx.lineJoin = 'round'
+  ctx.fillRect(-half, -half, LED.size, LED.size)
+  ctx.strokeRect(-half, -half, LED.size, LED.size)
+  ctx.restore()
 }
 
 export type Outcome = 'win' | 'lose' | 'draw'
@@ -290,7 +272,7 @@ export function drawHand(
   l: Layout,
   side: Side,
   pose: Pose,
-  led: number | null = null,
+  led: Led | null = null,
 ) {
   if (img instanceof HTMLImageElement && (!img.complete || !img.naturalWidth)) return
   if (pose.alpha <= 0.01) return
@@ -327,7 +309,7 @@ export function drawHand(
   ctx.rotate(pose.angle)
   ctx.scale(k * (1 + pose.squash * 0.6), k * (1 - pose.squash))
   ctx.drawImage(source, -ANCHOR.x, -ANCHOR.y)
-  if (led !== null) drawLed(ctx, led * (1 - pose.dim))
+  if (led && !led.on) drawLedOff(ctx, led.level)
   if (pose.glow > 0.01) {
     ctx.globalCompositeOperation = 'lighter'
     ctx.globalAlpha = pose.alpha * Math.min(1, pose.glow) * 0.35

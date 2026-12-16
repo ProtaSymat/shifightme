@@ -70,6 +70,10 @@
 .over-card {
   --tilt: 2deg;
   rotate: var(--tilt);
+  /* .notebook fills the screen for full pages; this card only wraps its content. */
+  height: auto;
+  max-width: min(560px, 90vw);
+  overflow: visible;
   min-height: 0;
   padding: 22px 34px 22px 100px;
   display: flex;
@@ -77,6 +81,9 @@
   align-items: center;
   gap: 4px;
   box-shadow: 6px 8px 0 rgba(0, 0, 0, 0.3);
+}
+.over-card .grade-comment {
+  text-align: center;
 }
 .over-card .grade {
   font-size: 3.6rem;

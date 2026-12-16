@@ -4,12 +4,12 @@ import { MAPS, type MapChoice, type MapId } from '../../../shared/rules'
 import { MAP_LABEL, drawMapBackdrop } from '../art/backdrops'
 import './MapPicker.css'
 import { t } from '../i18n'
+import { DiceIcon } from './DiceIcon'
 
 interface Props {
   value: MapChoice
   editable: boolean
   onChange: (map: MapChoice) => void
-  compact?: boolean
 }
 
 const CROP = { x: 260, y: 120, width: 1680, height: 945 }
@@ -40,7 +40,7 @@ function thumbnail(map: MapId): string {
   return url
 }
 
-export function MapPicker({ value, editable, onChange, compact = false }: Props) {
+function useThumbs() {
   const [ready, setReady] = useState(() => MAPS.every((m) => thumbs.has(m)))
 
   useEffect(() => {
@@ -59,54 +59,55 @@ export function MapPicker({ value, editable, onChange, compact = false }: Props)
       cancelled = true
     }
   }, [ready])
+  return ready
+}
+
+/** Stage picker drawn on the chalkboard: thumbnails framed in chalk, the chosen one in yellow. */
+export function MapPicker({ value, editable, onChange }: Props) {
+  const ready = useThumbs()
+  const chosen = value === 'random' ? t('map.random') : MAP_LABEL[value]
 
   return (
-    <div className={`map-picker ${editable ? '' : 'locked'} ${compact ? 'compact' : ''}`}>
-      <span className="map-picker-title">{editable ? t('map.pick') : t('map.byHost')}</span>
+    <div className={`map-picker ${editable ? '' : 'locked'}`}>
+      <h2 className="map-picker-title">
+        {editable ? t('map.pick') : t('map.byHost')} <span className="map-picker-chosen">{chosen}</span>
+      </h2>
       <div className="map-options">
         {MAPS.map((map) => (
           <button
             key={map}
+            type="button"
             className={`map-option ${value === map ? 'selected' : ''}`}
             disabled={!editable}
             onClick={() => onChange(map)}
             aria-pressed={value === map}
+            aria-label={MAP_LABEL[map]}
           >
-            {ready ? <img src={thumbs.get(map)} alt="" /> : <span className="map-thumb-wait" />}
-            <span className="map-name">{MAP_LABEL[map]}</span>
+            {ready ? <img src={thumbs.get(map)} alt="" /> : <span className="map-thumb map-thumb-wait" />}
+            <span className="map-name">
+              {value === map && '✓ '}
+              {MAP_LABEL[map]}
+            </span>
           </button>
         ))}
         <button
+          type="button"
           className={`map-option map-random ${value === 'random' ? 'selected' : ''}`}
           disabled={!editable}
           onClick={() => onChange('random')}
           aria-pressed={value === 'random'}
+          aria-label={t('map.random')}
           title={t('map.randomHelp')}
         >
-          <span className="map-dice" aria-hidden>
-            <Dice />
+          <span className="map-thumb map-dice">
+            <DiceIcon fill="none" ink="currentColor" size={46} />
           </span>
-          <span className="map-name">{t('map.random')}</span>
+          <span className="map-name">
+            {value === 'random' && '✓ '}
+            {t('map.random')}
+          </span>
         </button>
       </div>
     </div>
-  )
-}
-
-function Dice() {
-  const dots: [number, number][] = [
-    [14, 14],
-    [34, 14],
-    [24, 24],
-    [14, 34],
-    [34, 34],
-  ]
-  return (
-    <svg viewBox="0 0 48 48" width="48" height="48">
-      <rect x="3" y="3" width="42" height="42" rx="9" fill="#fff" stroke="#2b2b2b" strokeWidth="3" />
-      {dots.map(([x, y]) => (
-        <circle key={`${x}-${y}`} cx={x} cy={y} r="4.2" fill="#2b2b2b" />
-      ))}
-    </svg>
   )
 }

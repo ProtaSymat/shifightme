@@ -1,7 +1,7 @@
 .lang-picker {
   position: fixed;
   left: 12px;
-  bottom: 64px;
+  bottom: 116px;
   z-index: 50;
   display: flex;
   flex-direction: row-reverse;
@@ -13,10 +13,10 @@
   height: 44px;
   padding: 0;
   overflow: hidden;
-  border: 3px solid var(--ink);
+  border: var(--stroke) solid var(--ink);
   border-radius: 50%;
   background: var(--paper);
-  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition: transform 150ms ease;
 }
@@ -42,12 +42,11 @@
 @media (max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
   .lang-picker {
     left: 5px;
-    bottom: 50px;
+    bottom: 92px;
   }
   .lang-flag {
     width: 36px;
     height: 36px;
-    border-width: 2px;
   }
   .lang-option {
     width: 34px;
@@ -62,5 +61,4 @@
 .touch-fight .lang-flag {
   width: 36px;
   height: 36px;
-  border-width: 2px;
 }

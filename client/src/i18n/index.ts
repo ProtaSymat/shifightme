@@ -92,6 +92,8 @@ const SERVER_TEXT: Record<string, Key> = {
   'Un bot arrive déjà !': 'err.botComing',
   'Utilise « Sortir » pour quitter.': 'err.useLeave',
   'Élément invalide.': 'err.badElement',
+  'Ce pseudo n’est pas autorisé.': 'err.badName',
+  'Aucune salle ouverte pour l’instant.': 'err.noOpenRoom',
 }
 
 export function tServer(text: string): string {
