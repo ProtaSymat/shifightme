@@ -273,3 +273,43 @@ export function grabFlash(scene: Phaser.Scene, x: number, y: number) {
   ring(scene, x, y, 46, 0xffffff, 220, 5)
   for (let i = 0; i < 4; i++) shard(scene, x, y, -Math.PI / 2 + (i - 1.5) * 0.5, 70, 0xffffff)
 }
+
+export function strongImpact(scene: Phaser.Scene, x: number, y: number, color: number, angle: number) {
+  const g = scene.add.graphics({ x, y }).setDepth(9)
+  const burst = (r: number, inner: number, fill: number, spikes: number, twist: number) => {
+    g.fillStyle(fill, 1)
+    g.beginPath()
+    for (let i = 0; i < spikes * 2; i++) {
+      const a = (i / (spikes * 2)) * Math.PI * 2 + twist
+      const rr = i % 2 ? inner : r * (0.7 + ((i * 53) % 11) / 30)
+      if (i === 0) g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr)
+      else g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr)
+    }
+    g.closePath()
+    g.fillPath()
+  }
+  burst(100, 36, INK, 11, angle)
+  burst(86, 30, 0xff3d2e, 11, angle + 0.12)
+  burst(64, 22, 0xffd23f, 11, angle + 0.25)
+  burst(36, 13, 0xffffff, 9, angle)
+  g.setScale(0.15)
+  scene.tweens.add({ targets: g, scale: 1, duration: 90, ease: 'Back.easeOut' })
+  scene.tweens.add({ targets: g, alpha: 0, scale: 1.2, delay: 150, duration: 200, ease: 'Quad.easeIn', onComplete: () => g.destroy() })
+
+  const cone = scene.add.graphics({ x, y }).setDepth(8).setRotation(angle)
+  for (let i = 0; i < 7; i++) {
+    const a = (i - 3) * 0.09
+    const len = Phaser.Math.Between(130, 230)
+    const spread = Phaser.Math.Between(5, 11)
+    cone.fillStyle(i % 2 ? 0xffffff : color, 0.75)
+    cone.fillTriangle(0, -spread, Math.cos(a) * len, Math.sin(a) * len, 0, spread)
+  }
+  cone.setScale(0.2, 1)
+  scene.tweens.add({ targets: cone, scaleX: 1, duration: 110, ease: 'Cubic.easeOut' })
+  scene.tweens.add({ targets: cone, alpha: 0, delay: 160, duration: 260, onComplete: () => cone.destroy() })
+
+  ring(scene, x, y, 90, 0xffffff, 320, 8)
+  ring(scene, x, y, 140, color, 440, 6)
+  const count = scaled(9)
+  for (let i = 0; i < count; i++) shard(scene, x, y, angle + Phaser.Math.FloatBetween(-0.9, 0.9), 220, i % 3 === 0 ? 0xff3d2e : 0xffd23f)
+}

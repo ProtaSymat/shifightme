@@ -537,3 +537,19 @@ kbd {
     font-size: 0.85rem;
   }
 }
+
+.intro-auto {
+  display: block;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.intro-home-screen {
+  margin: 0;
+  padding: 3px 12px;
+  font-size: 0.85rem;
+  color: var(--ink);
+  background: #fff59d;
+  border-radius: 6px;
+  rotate: -1deg;
+}

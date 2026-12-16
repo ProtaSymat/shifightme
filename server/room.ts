@@ -11,12 +11,16 @@ import {
   REVEAL_DURATION_MS,
   STAR,
   RPS_WINS_TO_TAKE_BONUS,
+  SUDDEN_DEATH_DAMAGE,
   TOURNAMENT,
   ELEMENTS,
   otherSlot,
   resolveRps,
+  isMapChoice,
+  resolveMap,
   type BotLevel,
   type Element,
+  type MapChoice,
   type Slot,
 } from '../shared/rules'
 
@@ -36,6 +40,7 @@ interface Player {
   fightReady: boolean
   wantsRematch: boolean
   lastKoAt: number
+  lastFinaleAt: number
   damage: number
 }
 
@@ -56,6 +61,7 @@ export const defaultHooks = (onChange: (room: Room) => void): RoomHooks => ({
 
 export interface RoomOptions {
   tournament?: boolean
+  map?: MapChoice
 }
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
@@ -75,11 +81,28 @@ export class Room {
   private deadlineAt: number | null = null
   private timeUp = false
   readonly tournament: boolean
+  private mapChoice: MapChoice
 
   constructor(code: string, hooks: RoomHooks, options: RoomOptions = {}) {
     this.code = code
     this.hooks = hooks
     this.tournament = options.tournament ?? false
+    this.mapChoice = options.map ?? 'montagnes'
+  }
+
+  private fightDuration(): number {
+    const humans = this.players.every((p) => p !== null && p.bot === null)
+    return humans ? TOURNAMENT.humanFightMs : TOURNAMENT.fightMs
+  }
+
+  setMap(slot: Slot, map: MapChoice): Result {
+    if (this.tournament) return { ok: false, error: 'Le décor est choisi par l’organisateur du tournoi.' }
+    if (!isMapChoice(map)) return { ok: false, error: 'Décor inconnu.' }
+    const host = this.players[0] ?? this.players[1]
+    if (host?.slot !== slot) return { ok: false, error: 'Seul l’organisateur choisit le décor.' }
+    this.mapChoice = map
+    this.changed()
+    return { ok: true }
   }
 
   get currentWinner(): Slot | null {
@@ -112,6 +135,7 @@ export class Room {
       fightReady: false,
       wantsRematch: false,
       lastKoAt: 0,
+      lastFinaleAt: 0,
       damage: 0,
     }
     this.players[slot] = player
@@ -262,6 +286,7 @@ export class Room {
       timeUp: this.timeUp,
       msLeft: this.deadlineAt === null ? null : Math.max(0, this.deadlineAt - this.hooks.now()),
       tournament: this.tournament,
+      mapChoice: this.mapChoice,
     }
   }
 
@@ -293,7 +318,7 @@ export class Room {
       this.phase = 'fight'
       this.schedulePickup('medkit', MEDKIT.firstDelayMs)
       this.schedulePickup('star', STAR.firstDelayMs)
-      if (this.tournament) this.setTimer(() => this.timeOut(), TOURNAMENT.fightMs)
+      if (this.tournament) this.setTimer(() => this.timeOut(), this.fightDuration())
       this.changed()
     }, FIGHT_COUNTDOWN_MS)
     this.deadlineAt = null
@@ -303,6 +328,7 @@ export class Room {
     if (this.phase !== 'fight' || !this.fight || this.winner !== null) return
     const [a, b] = this.players
     const stocks = this.fight.stocks
+    if (stocks[0] === stocks[1] && !this.fight.suddenDeath) return this.startSuddenDeath()
     let winner: Slot
     if (stocks[0] !== stocks[1]) winner = stocks[0] > stocks[1] ? 0 : 1
     else if ((a?.damage ?? 0) !== (b?.damage ?? 0)) winner = (a?.damage ?? 0) < (b?.damage ?? 0) ? 0 : 1
@@ -310,6 +336,28 @@ export class Room {
     this.timeUp = true
     this.endFight(winner)
     this.changed()
+  }
+
+  private startSuddenDeath(): void {
+    const fight = this.fight!
+    fight.suddenDeath = true
+    fight.stocks = [1, 1]
+    fight.medkit = null
+    fight.star = null
+    this.stopPickups()
+    for (const p of this.players) if (p) p.damage = SUDDEN_DEATH_DAMAGE
+    this.setTimer(() => this.timeOut(), TOURNAMENT.suddenDeathMs)
+    this.changed()
+  }
+
+  finale(slot: Slot): boolean {
+    const player = this.players[slot]
+    if (this.phase !== 'fight' || !this.fight || !player || this.winner !== null) return false
+    if (this.fight.stocks[slot] !== 1) return false
+    const now = this.hooks.now()
+    if (now - player.lastFinaleAt < 1500) return false
+    player.lastFinaleAt = now
+    return true
   }
 
   private endFight(winner: Slot): void {
@@ -336,6 +384,7 @@ export class Room {
       p.fightReady = false
       p.wantsRematch = false
       p.lastKoAt = 0
+      p.lastFinaleAt = 0
       p.damage = 0
     }
   }
@@ -369,6 +418,8 @@ export class Room {
       ultsLeft,
       bonusSlot,
       decorSeed: Math.floor(Math.random() * 2 ** 31),
+      map: resolveMap(this.mapChoice),
+      suddenDeath: false,
       medkit: null,
       star: null,
     }

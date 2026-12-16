@@ -6,6 +6,7 @@ import { INK } from './effects'
 import { SIDE_COLOR, SIDE_CSS } from './FighterView'
 import { VIEW } from './view'
 import { IS_TOUCH } from '../device'
+import { t as tr } from '../i18n'
 
 const PANEL_W = 340
 const PANEL_H = 118
@@ -67,7 +68,7 @@ export class HudScene extends Phaser.Scene {
       .text(
         VIEW.width / 2,
         12,
-        '← → bouger · ↑/Espace sauter · ↓ s’accroupir / descendre · J coup (↑J haut, ↓J bas) · I spécial · K ult · L bouclier · U attraper',
+        tr('fight.hint'),
         { fontFamily: HAND, fontSize: '17px', color: '#1f3f9a', backgroundColor: 'rgba(253,251,244,0.85)', padding: { x: 10, y: 3 } },
       )
       .setOrigin(0.5, 0)
@@ -145,7 +146,7 @@ export class HudScene extends Phaser.Scene {
         .setOrigin(0.5),
     )
     const ultEmpty = this.add
-      .text(76, -27, 'épuisé', { fontFamily: HAND, fontSize: '20px', color: '#9e9e9e' })
+      .text(76, -27, tr('fight.spent'), { fontFamily: HAND, fontSize: '20px', color: '#9e9e9e' })
       .setOrigin(0, 0.5)
       .setVisible(false)
     items.push(badge, ultLabel, ...stars, ultEmpty)
@@ -162,7 +163,7 @@ export class HudScene extends Phaser.Scene {
       const ribbon = this.add.graphics()
       ribbon.fillStyle(0xffca28, 1).fillRoundedRect(PANEL_W - 108, -30, 100, 26, 7)
       ribbon.lineStyle(3, INK, 1).strokeRoundedRect(PANEL_W - 108, -30, 100, 26, 7)
-      items.push(ribbon, this.add.text(PANEL_W - 58, -17, 'Bon point', { fontFamily: CHEWY, fontSize: '16px', color: INK_CSS }).setOrigin(0.5))
+      items.push(ribbon, this.add.text(PANEL_W - 58, -17, tr('fight.bonus'), { fontFamily: CHEWY, fontSize: '16px', color: INK_CSS }).setOrigin(0.5))
     }
     root.add(items)
     root.setRotation(mine ? -0.012 : 0.012)
@@ -335,7 +336,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   go() {
-    const text = this.bigText('GO !', '#ffd23f', 170)
+    const text = this.bigText(tr('fight.go'), '#ffd23f', 170)
     text.setScale(0.2)
     this.tweens.add({ targets: text, scale: 1, duration: 320, ease: 'Back.easeOut' })
     this.tweens.add({ targets: text, alpha: 0, scale: 1.6, delay: 650, duration: 380, ease: 'Cubic.easeIn', onComplete: () => text.destroy() })
@@ -368,12 +369,12 @@ export class HudScene extends Phaser.Scene {
     const flash = this.add.rectangle(0, 0, VIEW.width, VIEW.height, 0xffffff, 0.75).setOrigin(0).setDepth(14)
     this.tweens.add({ targets: flash, alpha: 0, duration: 260, onComplete: () => flash.destroy() })
 
-    const text = this.bigText('K.O !', '#ffd23f', 210).setRotation(-0.08).setScale(3).setAlpha(0)
+    const text = this.bigText(tr('fight.ko'), '#ffd23f', 210).setRotation(-0.08).setScale(3).setAlpha(0)
     this.tweens.add({ targets: text, scale: 1, alpha: 1, delay: 120, duration: 260, ease: 'Back.easeOut' })
     this.tweens.add({ targets: text, x: text.x + 6, yoyo: true, repeat: 5, delay: 380, duration: 30 })
     this.tweens.add({ targets: text, alpha: 0, scale: 1.25, delay: 1250, duration: 320, ease: 'Cubic.easeIn', onComplete: () => text.destroy() })
     const sub = this.add
-      .text(VIEW.width / 2, VIEW.height / 2 + 100, `${name} perd une vie`, {
+      .text(VIEW.width / 2, VIEW.height / 2 + 100, tr('fight.loseLife', { name }), {
         fontFamily: CHEWY,
         fontSize: '34px',
         color: '#ffffff',
@@ -388,14 +389,30 @@ export class HudScene extends Phaser.Scene {
     this.cameras.main.shake(260, 0.008)
   }
 
-  gameOver(winnerName: string, won: boolean) {
+  gameOver(winnerName: string, won: boolean, afterKo = false) {
+    const label = won ? tr('fight.youWin') : tr('fight.winnerIs', { name: winnerName })
+    if (afterKo) {
+      const sub = this.add
+        .text(VIEW.width / 2, VIEW.height / 2 + 150, label, {
+          fontFamily: CHEWY,
+          fontSize: '46px',
+          color: '#ffffff',
+          stroke: INK_CSS,
+          strokeThickness: 9,
+        })
+        .setOrigin(0.5)
+        .setDepth(23)
+        .setAlpha(0)
+      this.tweens.add({ targets: sub, alpha: 1, y: sub.y - 12, delay: 1500, duration: 300, ease: 'Back.easeOut' })
+      return
+    }
     const band = this.add.rectangle(VIEW.width / 2, VIEW.height / 2, VIEW.width, 220, INK, 0.75).setDepth(16).setScale(1, 0)
     this.tweens.add({ targets: band, scaleY: 1, delay: 1100, duration: 260, ease: 'Cubic.easeOut' })
-    const text = this.bigText('GAME !', '#ff5a4f', 200).setAlpha(0).setScale(2.2)
+    const text = this.bigText(tr('fight.game'), '#ff5a4f', 200).setAlpha(0).setScale(2.2)
     text.setDepth(17)
     this.tweens.add({ targets: text, alpha: 1, scale: 1, delay: 1150, duration: 300, ease: 'Back.easeOut' })
     const sub = this.add
-      .text(VIEW.width / 2, VIEW.height / 2 + 88, won ? 'Tu gagnes !' : `Victoire de ${winnerName}`, {
+      .text(VIEW.width / 2, VIEW.height / 2 + 88, label, {
         fontFamily: CHEWY,
         fontSize: '36px',
         color: '#ffd23f',
@@ -405,6 +422,175 @@ export class HudScene extends Phaser.Scene {
       .setAlpha(0)
     this.tweens.add({ targets: sub, alpha: 1, delay: 1450, duration: 260 })
   }
+
+  slowmo(ms: number) {
+    const barH = 70
+    const top = this.add.rectangle(0, -barH, VIEW.width, barH, 0x111111).setOrigin(0).setDepth(13)
+    const bottom = this.add.rectangle(0, VIEW.height, VIEW.width, barH, 0x111111).setOrigin(0).setDepth(13)
+    const tint = this.add.rectangle(0, 0, VIEW.width, VIEW.height, 0x1a1030, 0).setOrigin(0).setDepth(12)
+    const flash = this.add.rectangle(0, 0, VIEW.width, VIEW.height, 0xffffff, 0.8).setOrigin(0).setDepth(14)
+    this.tweens.add({ targets: flash, alpha: 0, duration: 220, onComplete: () => flash.destroy() })
+    this.tweens.add({ targets: top, y: 0, duration: 160, ease: 'Cubic.easeOut' })
+    this.tweens.add({ targets: bottom, y: VIEW.height - barH, duration: 160, ease: 'Cubic.easeOut' })
+    this.tweens.add({ targets: tint, fillAlpha: 0.28, duration: 160 })
+    this.tweens.add({ targets: [top, bottom, tint], alpha: 0, delay: ms, duration: 260, onComplete: () => [top, bottom, tint].forEach((o) => o.destroy()) })
+  }
+
+  suddenDeath() {
+    const band = this.add.rectangle(VIEW.width / 2, VIEW.height / 2 - 20, VIEW.width, 230, 0x7a0d12, 0.85).setDepth(16).setScale(1, 0)
+    this.tweens.add({ targets: band, scaleY: 1, duration: 220, ease: 'Cubic.easeOut' })
+    const text = this.bigText(tr('fight.sudden'), '#ffffff', 150).setScale(2.4).setAlpha(0)
+    this.tweens.add({ targets: text, scale: 1, alpha: 1, delay: 120, duration: 320, ease: 'Back.easeOut' })
+    this.tweens.add({ targets: text, x: text.x + 5, yoyo: true, repeat: 7, delay: 450, duration: 35 })
+    const sub = this.add
+      .text(VIEW.width / 2, VIEW.height / 2 + 70, tr('fight.suddenHelp'), {
+        fontFamily: CHEWY,
+        fontSize: '36px',
+        color: '#ffd23f',
+        stroke: INK_CSS,
+        strokeThickness: 7,
+      })
+      .setOrigin(0.5)
+      .setDepth(17)
+      .setAlpha(0)
+    this.tweens.add({ targets: sub, alpha: 1, delay: 500, duration: 260 })
+    this.tweens.add({
+      targets: [band, text, sub],
+      alpha: 0,
+      delay: 2300,
+      duration: 380,
+      onComplete: () => [band, text, sub].forEach((o) => o.destroy()),
+    })
+    this.cameras.main.shake(300, 0.01)
+  }
+
+  finalKo(screenX: number, screenY: number, color: number) {
+    const cx = VIEW.width / 2
+    const cy = VIEW.height / 2 - 20
+    const hud = [...this.panels.map((p) => p.root), ...this.indicators, this.hint].filter(Boolean)
+    this.tweens.killTweensOf(hud)
+    this.tweens.add({ targets: hud, alpha: 0, duration: 120 })
+    const cam = this.cameras.main
+
+    const strobe = this.add.rectangle(0, 0, VIEW.width, VIEW.height, 0x000000, 1).setOrigin(0).setDepth(30)
+    const lines = this.add.graphics({ x: Phaser.Math.Clamp(screenX, 80, VIEW.width - 80), y: Phaser.Math.Clamp(screenY, 80, VIEW.height - 80) }).setDepth(31)
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2 + Math.random() * 0.1
+      const w = 0.015 + Math.random() * 0.03
+      lines.fillStyle(0xffffff, 1)
+      lines.fillTriangle(0, 0, Math.cos(a - w) * 2200, Math.sin(a - w) * 2200, Math.cos(a + w) * 2200, Math.sin(a + w) * 2200)
+    }
+    const frames = [0x000000, 0xffffff, 0x000000, 0xffffff]
+    frames.forEach((c, i) =>
+      this.time.delayedCall(i * 55, () => {
+        strobe.setFillStyle(c, 1)
+        lines.setVisible(c === 0x000000)
+      }),
+    )
+    this.time.delayedCall(frames.length * 55, () => {
+      lines.destroy()
+      this.tweens.add({ targets: strobe, alpha: 0, duration: 260, onComplete: () => strobe.destroy() })
+    })
+
+    const shade = this.add.rectangle(0, 0, VIEW.width, VIEW.height, 0x12060a, 0.6).setOrigin(0).setDepth(18)
+    const burst = this.add.graphics({ x: cx, y: cy }).setDepth(19)
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2
+      const spread = 0.06 + (i % 3) * 0.025
+      burst.fillStyle(i % 2 ? 0xffd23f : color, 0.5)
+      burst.fillTriangle(0, 0, Math.cos(a - spread) * 1800, Math.sin(a - spread) * 1800, Math.cos(a + spread) * 1800, Math.sin(a + spread) * 1800)
+    }
+    burst.setScale(0.2).setAlpha(0)
+    this.tweens.add({ targets: burst, alpha: 1, scale: 1, delay: 220, duration: 240, ease: 'Cubic.easeOut' })
+    this.tweens.add({ targets: burst, rotation: 0.9, delay: 220, duration: 3200 })
+    this.tweens.add({ targets: [burst, shade], alpha: 0, delay: 2400, duration: 600 })
+
+    const style = {
+      fontFamily: CHEWY,
+      fontSize: '340px',
+      color: '#ffd23f',
+      stroke: '#140404',
+      strokeThickness: 28,
+      shadow: { offsetX: 10, offsetY: 18, color: 'rgba(0,0,0,0.6)', blur: 0, fill: true, stroke: true },
+      padding: { x: 34, y: 34 },
+    }
+    const paint = (t: Phaser.GameObjects.Text) => {
+      const g = t.context.createLinearGradient(0, 34, 0, t.height - 34)
+      g.addColorStop(0, '#fffbd0')
+      g.addColorStop(0.4, '#ffc21a')
+      g.addColorStop(0.52, '#ff5a00')
+      g.addColorStop(1, '#b0001a')
+      t.setFill(g)
+      return t
+    }
+    const crack = (x: number) => {
+      const g = this.add.graphics({ x, y: cy }).setDepth(20)
+      g.lineStyle(6, 0x000000, 0.85)
+      for (let i = 0; i < 7; i++) {
+        let a = (i / 7) * Math.PI * 2 + Math.random() * 0.4
+        let px = 0
+        let py = 0
+        g.beginPath()
+        g.moveTo(0, 0)
+        for (let k = 0; k < 5; k++) {
+          a += Phaser.Math.FloatBetween(-0.5, 0.5)
+          const d = Phaser.Math.Between(40, 90)
+          px += Math.cos(a) * d
+          py += Math.sin(a) * d
+          g.lineTo(px, py)
+        }
+        g.strokePath()
+      }
+      g.setScale(0.3)
+      this.tweens.add({ targets: g, scale: 1, duration: 120, ease: 'Cubic.easeOut' })
+      this.tweens.add({ targets: g, alpha: 0, delay: 1700, duration: 500, onComplete: () => g.destroy() })
+    }
+    const slam = (label: string, x: number, delay: number) => {
+      const ghosts = [0, 1].map((i) =>
+        paint(this.add.text(x, cy, label, style)).setOrigin(0.5).setDepth(20).setAlpha(0).setScale(7 + i * 2),
+      )
+      const t = paint(this.add.text(x, cy, label, style)).setOrigin(0.5).setDepth(21).setScale(7).setAlpha(0)
+      ghosts.forEach((g, i) => {
+        this.tweens.add({ targets: g, alpha: [0.25, 0.14][i], delay, duration: 20 })
+        this.tweens.add({ targets: g, scale: 1.25 + i * 0.25, alpha: 0, delay, duration: 220, ease: 'Expo.easeIn', onComplete: () => g.destroy() })
+      })
+      this.tweens.add({ targets: t, alpha: 1, delay, duration: 30 })
+      this.tweens.add({ targets: t, scale: 1, delay, duration: 170, ease: 'Expo.easeIn' })
+      this.time.delayedCall(delay + 170, () => {
+        cam.shake(260, 0.03)
+        cam.setZoom(1.12)
+        this.tweens.add({ targets: cam, zoom: 1, duration: 260, ease: 'Back.easeOut' })
+        const flash = this.add.rectangle(0, 0, VIEW.width, VIEW.height, 0xffffff, 0.55).setOrigin(0).setDepth(22)
+        this.tweens.add({ targets: flash, alpha: 0, duration: 140, onComplete: () => flash.destroy() })
+        crack(x)
+        const ring = this.add.circle(x, cy, 50).setStrokeStyle(18, 0xffffff, 1).setDepth(20)
+        this.tweens.add({ targets: ring, radius: 380, alpha: 0, duration: 460, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() })
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * Math.PI * 2
+          const chip = this.add
+            .rectangle(x, cy, Phaser.Math.Between(12, 26), Phaser.Math.Between(6, 12), [0xffd23f, 0xff5a4f, 0xffffff][i % 3])
+            .setDepth(22)
+            .setRotation(a)
+          this.tweens.add({
+            targets: chip,
+            x: x + Math.cos(a) * Phaser.Math.Between(180, 360),
+            y: cy + Math.sin(a) * Phaser.Math.Between(140, 280),
+            angle: Phaser.Math.Between(-540, 540),
+            alpha: 0,
+            duration: 700,
+            ease: 'Cubic.easeOut',
+            onComplete: () => chip.destroy(),
+          })
+        }
+      })
+      this.tweens.add({ targets: t, x: x + 7, yoyo: true, repeat: 5, delay: delay + 190, duration: 28 })
+      this.tweens.add({ targets: t, scale: 1.08, yoyo: true, repeat: 2, delay: delay + 800, duration: 150, ease: 'Sine.easeInOut' })
+      this.tweens.add({ targets: t, y: cy - 70, scale: 0.7, delay: delay + 1600, duration: 360, ease: 'Back.easeIn' })
+    }
+    slam('K.', cx - 160, 260)
+    slam('O.', cx + 170, 560)
+  }
+
 
   private bigText(label: string, color: string, size: number) {
     return this.add

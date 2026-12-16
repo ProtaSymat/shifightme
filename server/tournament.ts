@@ -8,7 +8,7 @@ import type {
   TournamentPhase,
   TournamentState,
 } from '../shared/protocol'
-import { PENCIL_CASE, TOURNAMENT, type BotLevel, type Slot } from '../shared/rules'
+import { PENCIL_CASE, TOURNAMENT, isMapChoice, type BotLevel, type MapChoice, type Slot } from '../shared/rules'
 
 interface Player {
   id: string
@@ -60,6 +60,7 @@ export class Tournament {
   private phase: TournamentPhase = 'lobby'
   private hostId = ''
   private capacity: number = TOURNAMENT.maxPlayers
+  private mapChoice: MapChoice = 'random'
   private matches: Match[] = []
 
   constructor(code: string, hooks: TournamentHooks) {
@@ -170,6 +171,18 @@ export class Tournament {
     return { ok: true }
   }
 
+  setMap(byId: string, map: MapChoice): Result {
+    if (byId !== this.hostId) return { ok: false, error: "Seul l'organisateur choisit le décor." }
+    if (!isMapChoice(map)) return { ok: false, error: 'Décor inconnu.' }
+    this.mapChoice = map
+    this.changed()
+    return { ok: true }
+  }
+
+  get map(): MapChoice {
+    return this.mapChoice
+  }
+
   watch(id: string, matchId: number | null): Result {
     const player = this.find(id)
     if (!player || player.out) return { ok: false, error: 'Joueur inconnu.' }
@@ -259,6 +272,7 @@ export class Tournament {
       phase: this.phase,
       hostId: this.hostId,
       capacity: this.capacity,
+      mapChoice: this.mapChoice,
       players: this.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -323,8 +337,9 @@ export class Tournament {
         if (m.status !== 'waiting') continue
         if (m.sources) {
           const feeders = m.sources.map((s) => this.matches[s.match])
+          const sources = m.sources
+          m.players = [0, 1].map((i) => (feeders[i].status === 'done' ? pick(feeders[i], sources[i]) : null)) as [string | null, string | null]
           if (feeders.some((f) => f.status !== 'done')) continue
-          m.players = [pick(feeders[0], m.sources[0]), pick(feeders[1], m.sources[1])]
         }
         if (m.after !== null && this.matches[m.after].status !== 'done') continue
         const present = m.players.filter((id): id is string => id !== null && !this.find(id)?.out)

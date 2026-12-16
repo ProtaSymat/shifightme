@@ -1,0 +1,66 @@
+.lang-picker {
+  position: fixed;
+  left: 12px;
+  bottom: 64px;
+  z-index: 50;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 6px;
+}
+.lang-flag {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+.lang-flag svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lang-flag:hover {
+  transform: scale(1.08) rotate(4deg);
+}
+.lang-option {
+  width: 38px;
+  height: 38px;
+  animation: lang-in 0.16s ease-out both;
+}
+@keyframes lang-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px) scale(0.6);
+  }
+}
+@media (max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+  .lang-picker {
+    left: 5px;
+    bottom: 50px;
+  }
+  .lang-flag {
+    width: 36px;
+    height: 36px;
+    border-width: 2px;
+  }
+  .lang-option {
+    width: 34px;
+    height: 34px;
+  }
+}
+.touch-fight .lang-picker {
+  top: calc(8px + env(safe-area-inset-top));
+  bottom: auto;
+  left: calc(52px + env(safe-area-inset-left));
+}
+.touch-fight .lang-flag {
+  width: 36px;
+  height: 36px;
+  border-width: 2px;
+}

@@ -1,16 +1,20 @@
 import type { PublicPlayer } from '../../../../shared/protocol'
-import type { BotLevel } from '../../../../shared/rules'
+import type { BotLevel, MapChoice } from '../../../../shared/rules'
 import { Chalkboard, SchoolDesk } from '../../components/Classroom'
+import { MapPicker } from '../../components/MapPicker'
 import { useTicker } from './hooks'
 import { IS_TOUCH } from '../../device'
+import { t } from '../../i18n'
 
 interface Props {
   code: string
   me: PublicPlayer
+  map: MapChoice
   onAddBot: (level: BotLevel) => void
+  onMap: (map: MapChoice) => void
 }
 
-export function Waiting({ code, me, onAddBot }: Props) {
+export function Waiting({ code, me, map, onAddBot, onMap }: Props) {
   const dots = '.'.repeat((useTicker(400) % 3) + 1)
 
   return (
@@ -20,27 +24,28 @@ export function Waiting({ code, me, onAddBot }: Props) {
           <h3>Salle n°</h3>
           <div className="chalk-code">{code}</div>
           <p className="chalk-line">
-            On attend un camarade<span className="dots">{dots}</span>
+            {t('room.waiting')}<span className="dots">{dots}</span>
           </p>
-          <p className="chalk-small">Donne-lui le code, ou envoie-lui le lien :</p>
-          <InviteLink code={code} text={`Viens te battre ! Salle ${code}`} />
+          <p className="chalk-small">{t('room.giveCode')}</p>
+          <InviteLink code={code} text={t('room.shareText', { code })} />
+          <MapPicker value={map} editable onChange={onMap} compact />
         </div>
       </Chalkboard>
 
       <div className="desks">
-        <SchoolDesk label={`${me.name} (toi)`} />
-        <SchoolDesk label="Place libre" empty>
+        <SchoolDesk label={t('common.you', { name: me.name })} />
+        <SchoolDesk label={t('common.freeSeat')} empty>
           <div className="bot-notes">
-            <span className="bot-title">Pas de camarade ? Défie un bot :</span>
+            <span className="bot-title">{t('room.botTitle')}</span>
             <button className="sticky bot-note bot-easy" onClick={() => onAddBot('debutant')}>
-              Débutant
+              {t('common.easy')}
               <br />
-              <small>pour s'échauffer</small>
+              <small>{t('room.easyHint')}</small>
             </button>
             <button className="sticky bot-note bot-hard" onClick={() => onAddBot('expert')}>
-              Expert
+              {t('common.hard')}
               <br />
-              <small>sans pitié</small>
+              <small>{t('room.hardHint')}</small>
             </button>
           </div>
         </SchoolDesk>
@@ -56,11 +61,11 @@ export function InviteLink({ code, text }: { code: string; text: string }) {
       <code>{link}</code>
       {IS_TOUCH && navigator.share ? (
         <button className="btn btn-small" onClick={() => navigator.share({ title: 'Chifoumi', text, url: link }).catch(() => {})}>
-          Partager le lien
+          {t('room.share')}
         </button>
       ) : (
         <button className="btn btn-small" onClick={() => navigator.clipboard?.writeText(link)}>
-          Copier le lien
+          {t('room.copy')}
         </button>
       )}
     </div>

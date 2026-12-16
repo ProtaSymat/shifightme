@@ -96,7 +96,7 @@ function createTournament(): Tournament {
           broadcast(r)
           t.matchUpdate(matchId, r.toState())
         }),
-        { tournament: true },
+        { tournament: true, map: t.map },
       )
       rooms.set(code, room)
       matchRooms.set(code, { tournament: t, matchId })
@@ -272,7 +272,7 @@ function fightContext(socket: GameSocket) {
 function sanitizeHit(hit: HitEvent): HitEvent | null {
   const nums = [hit?.damage, hit?.dirX, hit?.dirY, hit?.power]
   if (!nums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null
-  const kinds: HitKind[] = ['hit', 'ult', 'pummel', 'throw', 'special', 'trap']
+  const kinds: HitKind[] = ['hit', 'strong', 'ult', 'pummel', 'throw', 'special', 'trap']
   return {
     damage: Math.min(Math.max(hit.damage, 0), 40),
     dirX: hit.dirX,
@@ -383,6 +383,20 @@ io.on('connection', (socket: GameSocket) => {
     ack(res)
   })
 
+  socket.on('tournament:map', (payload, ack) => {
+    if (typeof ack !== 'function') return
+    const ctx = tournamentOf(socket)
+    if (!ctx) return ack({ ok: false, error: 'Pas dans un tournoi.' })
+    ack(ctx.tournament.setMap(ctx.playerId, payload?.map))
+  })
+
+  socket.on('room:map', (payload, ack) => {
+    if (typeof ack !== 'function') return
+    const room = socket.data.code ? rooms.get(socket.data.code) : undefined
+    if (!room || socket.data.slot === undefined) return ack({ ok: false, error: 'Pas dans une salle.' })
+    ack(room.setMap(socket.data.slot, payload?.map))
+  })
+
   socket.on('tournament:capacity', (payload, ack) => {
     if (typeof ack !== 'function') return
     const ctx = tournamentOf(socket)
@@ -401,7 +415,7 @@ io.on('connection', (socket: GameSocket) => {
   socket.on('watch:emote', (payload) => {
     const ctx = tournamentOf(socket)
     const code = socket.data.watch
-    if (!ctx || !code || !isEmote(payload?.emote)) return
+    if (!ctx || !code || !isEmote(payload?.emote) || ctx.tournament.botLevelOf(ctx.playerId) !== null) return
     const now = Date.now()
     if (now - (socket.data.emoteAt ?? 0) < EMOTE_COOLDOWN_MS) return
     socket.data.emoteAt = now
@@ -496,6 +510,13 @@ io.on('connection', (socket: GameSocket) => {
     const res = ctx.room.useUlt(ctx.slot)
     if (res.ok) socket.to([ctx.room.code, watchChannel(ctx.room.code)]).emit('fight:ult', { slot: ctx.slot })
     ack(res)
+  })
+
+  socket.on('fight:finale', () => {
+    const ctx = fightContext(socket)
+    if (!ctx || !ctx.room.finale(ctx.slot)) return
+    socket.to(ctx.room.code).emit('fight:finale', { slot: ctx.slot })
+    io.to(watchChannel(ctx.room.code)).emit('fight:finale', { slot: ctx.slot })
   })
 
   socket.on('fight:ko', () => {

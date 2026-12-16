@@ -3,6 +3,7 @@ import { FIGHTER_STATS } from '../../../../shared/fighters'
 import type { Element } from '../../../../shared/rules'
 import { drawRig, restPose, type RigPose } from '../../art/fighterRig'
 import { cry, sfx } from '../../audio/sfx'
+import { t as tr } from '../../i18n'
 
 export const VICTORY = {
   land: 650,
@@ -133,8 +134,8 @@ export function VictoryStage({ winner, loser, color, won }: Props) {
           ctx.lineWidth = H * 0.008
           ctx.textAlign = 'center'
           const ay = well.top - well.rx * 2.5 - fall * H * 0.03
-          ctx.strokeText('Aaaaah…', well.x + well.rx * 1.2, ay)
-          ctx.fillText('Aaaaah…', well.x + well.rx * 1.2, ay)
+          ctx.strokeText(tr('over.scream'), well.x + well.rx * 1.2, ay)
+          ctx.fillText(tr('over.scream'), well.x + well.rx * 1.2, ay)
           ctx.restore()
         }
       }

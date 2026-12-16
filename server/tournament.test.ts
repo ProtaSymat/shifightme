@@ -61,6 +61,7 @@ function roomWon(winner: Slot, timeUp = false): RoomState {
     timeUp,
     msLeft: null,
     tournament: true,
+    mapChoice: 'montagnes',
   }
 }
 
@@ -211,6 +212,25 @@ describe('Tournament', () => {
     expect(m.timeUp).toBe(true)
     expect(m.winner).toBe(ctx.opened[0].players[1])
     expect(ctx.closed).toContainEqual({ code: ctx.opened[0].code, immediate: false })
+  })
+
+  it('seul l’organisateur choisit le décor', () => {
+    const ctx = withPlayers(3)
+    expect(ctx.t.toState().mapChoice).toBe('random')
+    expect(ctx.t.setMap(ctx.ids[1], 'mer').ok).toBe(false)
+    expect(ctx.t.setMap(ctx.ids[0], 'controle').ok).toBe(true)
+    expect(ctx.t.map).toBe('controle')
+  })
+
+  it('affiche le qualifié au tour suivant sans attendre l’autre match', () => {
+    const ctx = withPlayers(8)
+    ctx.t.start(ctx.ids[0])
+    ctx.flush()
+    const first = ctx.opened[0]
+    ctx.t.matchUpdate(first.matchId, roomWon(0))
+    const semi = ctx.t.toState().matches.find((m) => m.stage === 'demi' && m.players.includes(first.players[0]))
+    expect(semi?.status).toBe('waiting')
+    expect(semi?.players.filter((id) => id !== null)).toEqual([first.players[0]])
   })
 
   it('transmet l’organisation et repart en salle d’attente après la fin', () => {

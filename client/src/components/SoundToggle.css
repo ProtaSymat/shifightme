@@ -18,3 +18,13 @@
 .sound-toggle:hover {
   transform: scale(1.08) rotate(-4deg);
 }
+
+@media (max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+  .sound-toggle {
+    left: 5px;
+    bottom: 8px;
+    width: 36px;
+    height: 36px;
+    border-width: 2px;
+  }
+}

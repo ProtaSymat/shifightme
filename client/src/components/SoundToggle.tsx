@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { isMuted, onMuteChange, setMuted } from '../audio/engine'
 import './SoundToggle.css'
+import { t } from '../i18n'
 
 export function SoundToggle() {
   const [muted, setState] = useState(isMuted)
@@ -24,8 +25,8 @@ export function SoundToggle() {
     <button
       className="sound-toggle"
       onClick={() => setMuted(!muted)}
-      aria-label={muted ? 'Activer le son' : 'Couper le son'}
-      title={muted ? 'Activer le son (M)' : 'Couper le son (M)'}
+      aria-label={muted ? t('common.soundOn') : t('common.soundOff')}
+      title={`${muted ? t('common.soundOn') : t('common.soundOff')} (M)`}
     >
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />

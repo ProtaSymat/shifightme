@@ -71,7 +71,7 @@ export function ellipsePoints(cx: number, cy: number, rx: number, ry: number, n 
 }
 
 interface ShapeStyle {
-  fill?: string
+  fill?: string | CanvasGradient
   stroke?: string
   width?: number
   amp?: number

@@ -10,6 +10,7 @@ import { RpsStage } from './rps/RpsStage'
 import { CLASH_AT, HIT_AT, SYLLABLE_AT, VERDICT_AT, type Outcome, type Reveal } from './rps/stage'
 import { sfx } from '../../audio/sfx'
 import './rps/rps.css'
+import { t } from '../../i18n'
 
 interface Props {
   state: ClientRoomState
@@ -18,7 +19,7 @@ interface Props {
 }
 
 const SYLLABLES = ['CHI', 'FOU', 'MI !']
-const VERDICT_TEXT: Record<Outcome, string> = { win: 'GAGNÉ !', lose: 'PERDU…', draw: 'ÉGALITÉ !' }
+const VERDICT_KEY = { win: 'rps.win', lose: 'rps.lose', draw: 'rps.draw' } as const
 const MARKS = [...SYLLABLE_AT, VERDICT_AT]
 
 function useRevealStep(key: number | null) {
@@ -84,13 +85,13 @@ export function Rps({ state, players, onChoose }: Props) {
       <div className="rps-top">
         <PlayerTag player={me} who="me" wins={shownWins(me)} fresh={freshStar(me)} />
         <div className="rps-round">
-          <span>Manche {round?.round ?? state.round}</span>
-          <small>premier à {RPS_WINS_TO_TAKE_BONUS}</small>
+          <span>{t('rps.round', { n: round?.round ?? state.round })}</span>
+          <small>{t('rps.firstTo', { n: RPS_WINS_TO_TAKE_BONUS })}</small>
         </div>
         <PlayerTag player={opponent} who="opponent" wins={shownWins(opponent)} fresh={freshStar(opponent)}>
           {!round && (
             <span className={`rps-bubble ${opponent.hasChosen ? 'ready' : ''}`}>
-              {opponent.hasChosen ? 'Prêt !' : 'réfléchit'}
+              {opponent.hasChosen ? t('common.ready') : t('rps.thinking')}
             </span>
           )}
         </PlayerTag>
@@ -99,7 +100,7 @@ export function Rps({ state, players, onChoose }: Props) {
       <div className="rps-center" aria-live="polite">
         {!round && (
           <span key={state.round} className="rps-banner">
-            Manche {state.round}
+            {t('rps.round', { n: state.round })}
           </span>
         )}
         {round && step > 0 && !verdictShown && (
@@ -108,13 +109,13 @@ export function Rps({ state, players, onChoose }: Props) {
           </span>
         )}
         {reveal && verdictShown && (
-          <span className={`rps-verdict ${reveal.outcome}`}>{VERDICT_TEXT[reveal.outcome]}</span>
+          <span className={`rps-verdict ${reveal.outcome}`}>{t(VERDICT_KEY[reveal.outcome])}</span>
         )}
       </div>
 
       <div className={`rps-bottom ${round ? 'hidden' : ''}`}>
         <p className="rps-hint">
-          {myChoice ? 'Attends ton adversaire…' : 'Choisis ton signe !'}
+          {myChoice ? t('rps.waitOpponent') : t('rps.choose')}
           {secondsLeft !== null && (
             <span className={`rps-timer ${secondsLeft <= 5 ? 'urgent' : ''}`}> {secondsLeft} s</span>
           )}
@@ -151,10 +152,10 @@ function PlayerTag({ player, who, wins, fresh, children }: TagProps) {
   return (
     <div className={`rps-tag rps-tag-${who}`}>
       <span className={`rps-tag-name ${player.name.length > 13 ? 'long' : ''}`}>
-        {who === 'me' ? `${player.name} (toi)` : player.name}
+        {who === 'me' ? t('common.you', { name: player.name }) : player.name}
       </span>
-      {player.bot && <span className="rps-bot-chip">robot {player.bot === 'expert' ? 'expert' : 'débutant'}</span>}
-      <span className="rps-stars" aria-label={`${wins} manche(s) gagnée(s)`}>
+      {player.bot && <span className="rps-bot-chip">{t(player.bot === 'expert' ? 'rps.botHard' : 'rps.botEasy')}</span>}
+      <span className="rps-stars" aria-label={t('rps.wins', { n: wins })}>
         {Array.from({ length: RPS_WINS_TO_TAKE_BONUS }, (_, i) => (
           <span key={i} className={`${i < wins ? 'on' : ''} ${fresh && i === wins - 1 ? 'fresh' : ''}`}>
             ★
@@ -171,7 +172,7 @@ function History({ state, players, hideLast }: { state: RoomState; players: Play
   if (rounds.length === 0) return null
   const { me, opponent } = players
   return (
-    <ol className="rps-history" aria-label="Manches précédentes">
+    <ol className="rps-history" aria-label={t('rps.history')}>
       {rounds.map((r) => {
         const result = r.winner === null ? 'draw' : r.winner === me.slot ? 'win' : 'lose'
         return (

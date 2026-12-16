@@ -5,6 +5,7 @@ import { socket } from '../net/socket'
 import type * as Phaser from 'phaser'
 import { IS_TOUCH } from '../device'
 import { TouchControls } from '../components/TouchControls'
+import { t } from '../i18n'
 
 export const loadFightGame = () => import('../game/createFightGame')
 
@@ -43,8 +44,8 @@ export function FightView({ initialState, mySlot, ultsLeft }: Props) {
           <TouchControls ultsLeft={ultsLeft} />
           <div className="rotate-hint">
             <div className="rotate-phone" />
-            Tourne ton téléphone
-            <small>Le combat se joue à l'horizontale</small>
+            {t('fight.rotate')}
+            <small>{t('fight.rotateHint')}</small>
           </div>
         </>
       )}

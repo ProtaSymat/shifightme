@@ -3,15 +3,17 @@ import { useEffect, useState } from 'react'
 import { FIGHTER_STATS } from '../../../../shared/fighters'
 import type { PublicPlayer } from '../../../../shared/protocol'
 import type { ClientRoomState } from '../../net/useRoom'
-import { BONUS_ULTS, ELEMENTS, FIGHT_COUNTDOWN_MS, FIGHT_STOCKS, otherSlot, type Element } from '../../../../shared/rules'
+import { BONUS_ULTS, FIGHT_COUNTDOWN_MS, FIGHT_STOCKS, otherSlot, type Element } from '../../../../shared/rules'
 import { Doodle } from '../../components/Doodle'
 import { ELEMENT_INFO } from '../../elements'
 import type { Players } from '../RoomScreen'
 import { useCountdown, useTicker } from './hooks'
 import { HandIcon } from './rps/HandIcon'
 import { IntroStage } from './rps/IntroStage'
-import { IS_TOUCH, enterLandscape } from '../../device'
+import { IS_TOUCH, NEEDS_HOME_SCREEN, enterLandscape } from '../../device'
 import './intro.css'
+import { t } from '../../i18n'
+import { Rich } from '../../i18n/Rich'
 
 interface Props {
   state: ClientRoomState
@@ -20,10 +22,6 @@ interface Props {
 }
 
 const COUNT_STEP_MS = FIGHT_COUNTDOWN_MS / 4
-
-function rank(element: Element, value: (e: Element) => number) {
-  return 1 + ELEMENTS.filter((other) => value(other) < value(element)).length
-}
 
 export function FightIntro({ state, players, onReady: sendReady }: Props) {
   const onReady = () => {
@@ -52,10 +50,9 @@ export function FightIntro({ state, players, onReady: sendReady }: Props) {
       <IntroStage mine={mine} theirs={theirs} iWon={iWon} bots={{ me: me.bot, opponent: opponent.bot }} />
 
       <header className="intro-title">
-        <h1>Combat !</h1>
+        <h1>{t('intro.title')}</h1>
         <p>
-          {iWon ? 'Tu as gagné le chifoumi' : `${opponent.name} a gagné le chifoumi`} : chacun se bat avec sa
-          dernière main.
+          {iWon ? t('intro.youWon') : t('intro.theyWon', { name: opponent.name })}
         </p>
       </header>
 
@@ -70,7 +67,7 @@ export function FightIntro({ state, players, onReady: sendReady }: Props) {
 
       <footer className="intro-bottom">
         <p className="intro-goal">
-          Pousse ton adversaire hors des crayons. <strong>{FIGHT_STOCKS} vies</strong> chacun.
+          <Rich k="intro.goal" params={{ n: FIGHT_STOCKS }} />
         </p>
         {IS_TOUCH ? <TouchHelp /> : (
         <ul className="intro-keys">
@@ -78,37 +75,32 @@ export function FightIntro({ state, players, onReady: sendReady }: Props) {
               <kbd>←</kbd>
               <kbd>↑</kbd>
               <kbd>↓</kbd>
-              <kbd>→</kbd> bouger
+              <kbd>→</kbd> {t('intro.move')}
             </li>
             <li>
-              <kbd>J</kbd> coup
+              <kbd>J</kbd> {t('intro.attack')} <small>{t('intro.attackHold')}</small>
             </li>
             <li>
-              <kbd>I</kbd> spécial
+              <kbd>I</kbd> {t('intro.special')}
             </li>
             <li>
-              <kbd>K</kbd> ult
+              <kbd>K</kbd> {t('intro.ult')}
             </li>
             <li>
-              <kbd>L</kbd> bouclier
+              <kbd>L</kbd> {t('intro.shield')}
             </li>
             <li>
-              <kbd>U</kbd> prise
+              <kbd>U</kbd> {t('intro.grab')}
             </li>
           </ul>
         )}
         <button className={`intro-ready ${me.fightReady ? 'done' : ''}`} disabled={me.fightReady} onClick={onReady}>
-          {me.fightReady ? 'Prêt ✓' : 'Je suis prêt !'}
+          {me.fightReady ? t('intro.readyDone') : t('intro.ready')}
         </button>
+        {NEEDS_HOME_SCREEN && <p className="intro-home-screen">{t('fight.homeScreen')}</p>}
         <p className="intro-wait">
-          {me.fightReady
-            ? opponent.fightReady
-              ? 'C’est parti !'
-              : `On attend ${opponent.name}…`
-            : IS_TOUCH
-              ? ''
-              : 'ou appuie sur Entrée'}
-          {autoStart !== null && ` · départ auto dans ${autoStart} s`}
+          {me.fightReady ? (opponent.fightReady ? t('intro.go') : t('intro.waitFor', { name: opponent.name })) : IS_TOUCH ? '' : t('intro.enter')}
+          {autoStart !== null && <small className="intro-auto">{t('intro.auto', { n: autoStart })}</small>}
         </p>
       </footer>
 
@@ -121,25 +113,25 @@ function TouchHelp() {
   return (
     <ul className="intro-keys intro-touch">
       <li>
-        <span className="tchip stick" /> bouger
+        <span className="tchip stick" /> {t('intro.move')}
       </li>
       <li>
-        <span className="tchip">↑</span> saut
+        <span className="tchip">↑</span> {t('intro.jump')}
       </li>
       <li>
-        <span className="tchip gold">✸</span> coup
+        <span className="tchip gold">✸</span> {t('intro.attack')} <small>{t('intro.attackHold')}</small>
       </li>
       <li>
-        <span className="tchip blue">◯</span> bouclier
+        <span className="tchip blue">◯</span> {t('intro.shield')}
       </li>
       <li>
-        <span className="tchip">✋</span> prise
+        <span className="tchip">✋</span> {t('intro.grab')}
       </li>
       <li>
-        <span className="tchip green">⚡</span> spécial
+        <span className="tchip green">⚡</span> {t('intro.special')}
       </li>
       <li>
-        <span className="tchip dark">★</span> ult
+        <span className="tchip dark">★</span> {t('intro.ult')}
       </li>
     </ul>
   )
@@ -162,26 +154,23 @@ function FighterPanel({ who, player, element, ults, bonus }: PanelProps) {
   return (
     <section className={`intro-side intro-side-${who}`} style={{ ['--el' as string]: color }}>
       <p className={`intro-plays ${!mine && player.name.length > 12 ? 'long' : ''}`}>
-        {mine ? 'Tu joues' : `${player.name} joue`}
+        {mine ? t('intro.youPlay') : t('intro.theyPlay', { name: player.name })}
       </p>
       <div className="intro-fighter">
         <Doodle element={element} height={180} mirrored={!mine} />
-        {player.fightReady && <span className="intro-ready-badge">Prêt !</span>}
+        {player.fightReady && <span className="intro-ready-badge">{t('common.ready')}</span>}
       </div>
       <h2 className="intro-element">{info.label}</h2>
       <p className="intro-origin">
         <HandIcon element={element} mirrored={!mine} />
         <span>
-          {mine ? 'Ta' : 'Sa'} dernière main devient {mine ? 'ton' : 'son'} combattant
+          {mine ? t('intro.myOrigin') : t('intro.theirOrigin')}
         </span>
       </p>
 
       <div className="intro-card">
         <p className="intro-stats">
-          <span>
-            Poids <Pips value={rank(element, (e) => FIGHTER_STATS[e].weight)} />
-          </span>
-          <span>{1 + stats.airJumps} sauts</span>
+          <span>{t('intro.jumps', { n: 1 + stats.airJumps })}</span>
         </p>
         <p className="intro-ult">
           <strong>{info.special}</strong>
@@ -189,13 +178,13 @@ function FighterPanel({ who, player, element, ults, bonus }: PanelProps) {
         </p>
         <p className="intro-ult">
           <strong>
-            Ult {info.ult} <span>×{ults}</span>
+            {t('intro.ultLine', { name: info.ult })} <span>×{ults}</span>
           </strong>
           <span className="intro-ult-help">{info.ultHelp}</span>
         </p>
         {bonus && (
           <p className="intro-bonus">
-            ★ Bon point du chifoumi : +{BONUS_ULTS} ult
+            {t('intro.bonus', { n: BONUS_ULTS })}
           </p>
         )}
       </div>
@@ -203,21 +192,11 @@ function FighterPanel({ who, player, element, ults, bonus }: PanelProps) {
   )
 }
 
-function Pips({ value }: { value: number }) {
-  return (
-    <span className="intro-pips" aria-label={`${value} sur 3`}>
-      {[1, 2, 3].map((i) => (
-        <span key={i} className={i <= value ? 'on' : ''} />
-      ))}
-    </span>
-  )
-}
-
 function Countdown() {
   const [start] = useState(() => performance.now())
   useTicker(100)
   const step = Math.min(3, Math.floor((performance.now() - start) / COUNT_STEP_MS))
-  const label = step < 3 ? String(3 - step) : 'GO !'
+  const label = step < 3 ? String(3 - step) : t('fight.go')
   useEffect(() => sfx.countdown(step === 3), [step])
   return (
     <div className="intro-countdown" aria-live="assertive">

@@ -5,6 +5,7 @@ import type { Stage } from '../../../../shared/protocol'
 import { SIDE_CSS } from '../../game/colors'
 import { VICTORY, VictoryStage } from './VictoryStage'
 import './over.css'
+import { t } from '../../i18n'
 
 interface Props {
   state: RoomState
@@ -14,12 +15,7 @@ interface Props {
   onLeave: () => void
 }
 
-const TOURNAMENT_NOTES: Record<Stage, [string, string]> = {
-  quart: ['Qualifié pour les demies !', 'Éliminé… suis la suite au tableau'],
-  demi: ['En finale !', 'Pas fini : direction la petite finale'],
-  'petite-finale': ['Médaille de bronze !', '4e place, bien joué'],
-  finale: ['Champion du tournoi !', 'Médaille d’argent, bravo'],
-}
+const note = (stage: Stage, won: boolean) => t(`over.${stage}.${won ? 'win' : 'lose'}`)
 
 export function Over({ state, players, tournament, onRematch, onLeave }: Props) {
   const { me, opponent } = players
@@ -46,9 +42,9 @@ export function Over({ state, players, tournament, onRematch, onLeave }: Props) 
       )}
 
       <div className="over-title">
-        <span className="over-kicker">{won ? 'Victoire !' : 'Défaite…'}</span>
+        <span className="over-kicker">{won ? t('over.win') : t('over.lose')}</span>
         <span className="over-winner">{winner.name}</span>
-        <span className="over-sub">{state.timeUp ? 'remporte le combat aux points' : 'remporte le combat'}</span>
+        <span className="over-sub">{state.timeUp ? t('over.byPoints') : t('over.wins')}</span>
       </div>
 
       <div className={`over-results ${showResults ? 'shown' : ''}`}>
@@ -57,14 +53,14 @@ export function Over({ state, players, tournament, onRematch, onLeave }: Props) 
             <>
               <span className="grade">20/20</span>
               <span className="red-pen grade-comment">
-                {tournament ? TOURNAMENT_NOTES[tournament.stage][0] : 'Bravo, excellent travail !'}
+                {tournament ? note(tournament.stage, true) : t('over.good')}
               </span>
             </>
           ) : (
             <>
               <span className="grade grade-low">8/20</span>
               <span className="red-pen grade-comment">
-                {tournament ? TOURNAMENT_NOTES[tournament.stage][1] : 'Peut mieux faire… Revanche ?'}
+                {tournament ? note(tournament.stage, false) : t('over.bad')}
               </span>
             </>
           )}
@@ -72,21 +68,21 @@ export function Over({ state, players, tournament, onRematch, onLeave }: Props) 
         <div className="over-actions">
           {tournament ? (
             <button className="btn btn-yellow" onClick={tournament.onBack}>
-              Voir le tableau
+              {t('over.board')}
             </button>
           ) : (
             <>
               <button className="btn btn-green" onClick={onRematch} disabled={me.wantsRematch}>
-                {me.wantsRematch ? 'Revanche demandée…' : 'Revanche !'}
+                {me.wantsRematch ? t('over.rematchAsked') : t('over.rematch')}
               </button>
               <button className="btn" onClick={onLeave}>
-                Quitter la salle
+                {t('over.quit')}
               </button>
             </>
           )}
         </div>
         {!tournament && opponent.wantsRematch && !me.wantsRematch && (
-          <div className="sticky pink over-banner">{opponent.name} veut sa revanche !</div>
+          <div className="sticky pink over-banner">{t('over.wantsRematch', { name: opponent.name })}</div>
         )}
       </div>
     </div>

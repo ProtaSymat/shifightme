@@ -2,7 +2,7 @@ import * as Phaser from 'phaser'
 import type { FighterAction, FighterSnapshot, GrabEvent, HitEvent, HitKind } from '../../../shared/protocol'
 import type { Element } from '../../../shared/rules'
 import { ELEMENT_INFO } from '../elements'
-import { RESPAWN_DELAY_MS, RESPAWN_INVINCIBILITY_MS, RESPAWN_POINT, STAGE_TOP, isOutOfBounds } from '../../../shared/arena'
+import { RESPAWN_DELAY_MS, RESPAWN_INVINCIBILITY_MS, RESPAWN_POINT, STAGE, STAGE_TOP, isOutOfBounds } from '../../../shared/arena'
 import type { FrameInput } from './controls'
 import { Gust, popText, shockwave } from './effects'
 import {
@@ -10,7 +10,10 @@ import {
   ATTACK_LUNGE,
   FIGHTER_STATS,
   GRAB,
+  LEDGE,
   SHIELD,
+  STRONG,
+  StaleMoves,
   THROWS,
   THROW_WINDUP_MS,
   ULTS,
@@ -19,6 +22,16 @@ import {
   grabHoldMs,
   heldPosition,
   hitstopMs,
+  influence,
+  ledgeClimb,
+  ledgeHang,
+  ledgeInReach,
+  ledgeStand,
+  predictKo,
+  staleDamage,
+  stalePower,
+  strongBox,
+  strongSpec,
   hitstunMs,
   knockbackSpeed,
   CROUCH,
@@ -26,7 +39,11 @@ import {
   throwGrip,
   type AttackDir,
   type FighterStats,
+  type LedgeSide,
+  type MoveId,
   type ThrowDir,
+  type StrongDir,
+  strongLaunch,
 } from '../../../shared/fighters'
 import { cry, sfx } from '../audio/sfx'
 import { FighterView } from './FighterView'
@@ -69,11 +86,12 @@ export interface LocalFighterHooks {
   hasUltLeft: () => boolean
   reportKo: () => void
   onHitLanded: (info: HitInfo) => void
-  onHurt: (info: { x: number; y: number; damage: number; knockback: number }) => void
+  onHurt: (info: { x: number; y: number; damage: number; knockback: number; strong?: boolean; dirX?: number; dirY?: number }) => void
   onShieldBreak: (x: number, y: number) => void
   onDeath: (x: number, y: number) => void
   onGrabbed: () => void
   onBreakFree: (x: number, y: number) => void
+  onLethal: () => void
 }
 
 type UltState =
@@ -92,6 +110,13 @@ type GrabState =
   | { phase: 'hold'; since: number; nextPummelAt: number; pummelAt: number }
   | { phase: 'windup'; dir: ThrowDir; at: number }
   | { phase: 'throw'; until: number }
+
+type StrongState =
+  | { phase: 'hold'; at: number; dir: StrongDir }
+  | { phase: 'charge'; at: number; dir: StrongDir }
+  | { phase: 'swing'; at: number; dir: StrongDir; charge: number; hasHit: boolean }
+
+type LedgeState = { side: LedgeSide; at: number; climbAt: number | null; attackAfter: boolean }
 
 const HOLD_GRIP = -0.28
 
@@ -141,6 +166,12 @@ export class LocalFighter {
   private trapImmuneUntil = 0
   private lastTrapAt = -1e9
   private lastChargeTick = 0
+  private strong: StrongState | null = null
+  private ledge: LedgeState | null = null
+  private regrabAt = 0
+  private readonly stale = new StaleMoves()
+  private launching = false
+  inputLocked = false
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -219,11 +250,24 @@ export class LocalFighter {
       return this.syncView(now)
     }
 
+    if (this.inputLocked) input = IDLE_INPUT
     if (now < this.freezeUntil) return this.syncView(now)
     if (this.resumeVelocity) {
+      let { x: vx, y: vy } = this.resumeVelocity
+      if (this.launching) {
+        const di = influence(vx, vy, (input.right ? 1 : 0) - (input.left ? 1 : 0), (input.down ? 1 : 0) - (input.up ? 1 : 0))
+        vx = di.vx
+        vy = di.vy
+        this.launching = false
+      }
       this.body.moves = true
-      this.body.setVelocity(this.resumeVelocity.x, this.resumeVelocity.y)
+      this.body.setVelocity(vx, vy)
       this.resumeVelocity = null
+    }
+
+    if (this.ledge) {
+      this.updateLedge(now, input)
+      return this.syncView(now)
     }
 
     const grounded = this.grounded
@@ -246,7 +290,8 @@ export class LocalFighter {
       this.ult?.kind === 'dash' ||
       this.grab !== null ||
       this.special !== null ||
-      this.airDodge !== null
+      this.airDodge !== null ||
+      this.strong !== null
 
     this.updateShield(now, dtMs, input, busy, grounded)
     this.crouching =
@@ -262,15 +307,17 @@ export class LocalFighter {
     else if (this.shielding) this.handleShieldActions(now, input, grounded)
     this.updateSpecial(now, dtMs, input, grounded, opponent)
     this.updateGrab(now, input, opponent)
+    this.updateStrong(now, input, opponent)
     this.updateAttack(now, opponent)
     this.updateUlt(now, grounded, opponent)
+    this.tryLedge(now, input, opponent)
 
     if (isOutOfBounds(this.x, this.y)) this.die(now)
     this.syncView(now)
   }
 
   applyHit(hit: HitEvent, now: number, opponent: RemoteFighter) {
-    if (this.deadUntil !== null || now < this.invincibleUntil || this.intangible(now)) return
+    if (this.deadUntil !== null || now < this.invincibleUntil || this.intangible(now) || this.ledge) return
     if (this.ult && hit.kind !== 'throw') {
       this.damage += hit.damage
       this.view.hurt(0.2, 40)
@@ -285,6 +332,7 @@ export class LocalFighter {
       this.trapImmuneUntil = now + TRAP.holdMs + TRAP.immuneMs
       this.cancelSpecial(now)
       this.attack = null
+      this.strong = null
       this.shielding = false
       if (this.grab?.phase === 'reach') this.grab = null
       this.body.setVelocity(0, Math.max(0, this.body.velocity.y))
@@ -324,28 +372,35 @@ export class LocalFighter {
     this.grab = null
     this.cancelSpecial(now)
     this.trappedUntil = 0
+    const damageBefore = this.damage
     this.damage += hit.damage
-    const braced = this.crouching && hit.kind !== 'throw'
+    const braced = this.crouching && hit.kind !== 'throw' && hit.kind !== 'strong'
     this.crouching = false
     const dirY = hit.dirY > 0 && this.grounded ? -0.7 : hit.dirY
     hit = { ...hit, dirY }
     const len = Math.hypot(hit.dirX, hit.dirY) || 1
-    const speed = knockbackSpeed(hit.power, this.damage, this.stats.weight) * (braced ? CROUCH.knockback : 1)
+    const base = knockbackSpeed(hit.power, this.damage, this.stats.weight) * (braced ? CROUCH.knockback : 1)
+    const speed = hit.kind === 'strong' ? strongLaunch(base, damageBefore) : base
     this.cancelUlt()
     this.attack = null
+    this.strong = null
     this.shielding = false
     this.airDodge = null
     this.airDodgeUsed = false
     this.dizzyUntil = 0
-    const stop = hitstopMs(hit.damage)
+    const stop = hitstopMs(hit.damage) * (hit.kind === 'strong' ? 1.5 : 1)
     this.freeze(now, stop)
     this.resumeVelocity = { x: (hit.dirX / len) * speed, y: (hit.dirY / len) * speed }
-    this.hitstunUntil = now + stop + hitstunMs(speed) * (braced ? CROUCH.hitstun : 1)
+    this.launching = true
+    const stunMs = hitstunMs(speed) * (braced ? CROUCH.hitstun : 1)
+    this.hitstunUntil = now + stop + stunMs
+    if (predictKo(this.element, this.x, this.y, this.resumeVelocity.x, this.resumeVelocity.y, stunMs)) this.hooks.onLethal()
     if (hit.dirX !== 0) this.facing = hit.dirX > 0 ? -1 : 1
     this.view.hurt(Math.min(1, speed / 1400), stop)
-    sfx.hit(Math.min(1, Math.max(hit.damage / 20, speed / 1500)))
+    if (hit.kind === 'strong') sfx.strongHit()
+    else sfx.hit(Math.min(1, Math.max(hit.damage / 20, speed / 1500)))
     cry(this.element, 'hurt', speed > 900 ? 1 : 0.75)
-    this.hooks.onHurt({ x: this.x, y: this.y, damage: hit.damage, knockback: speed })
+    this.hooks.onHurt({ x: this.x, y: this.y, damage: hit.damage, knockback: speed, strong: hit.kind === 'strong', dirX: hit.dirX, dirY: hit.dirY })
   }
 
   onGrabEvent(event: GrabEvent, now: number, opponent: RemoteFighter) {
@@ -364,6 +419,7 @@ export class LocalFighter {
       now < this.grabImmuneUntil ||
       this.isHolding ||
       this.ult !== null ||
+      this.ledge !== null ||
       this.intangible(now)
     if (refuse) {
       this.hooks.sendGrab({ type: 'release' })
@@ -372,6 +428,7 @@ export class LocalFighter {
     this.cancelUlt()
     this.cancelSpecial(now)
     this.attack = null
+    this.strong = null
     this.grab = null
     this.shielding = false
     this.dizzyUntil = 0
@@ -438,6 +495,7 @@ export class LocalFighter {
   private currentAction(now: number): FighterAction {
     if (this.deadUntil !== null) return 'dead'
     if (this.grabbed) return 'grabbed'
+    if (this.ledge) return this.ledge.climbAt === null ? 'ledge' : 'climb'
     if (now < this.hitstunUntil) return 'hitstun'
     if (now < this.dizzyUntil) return 'dizzy'
     if (now < this.trappedUntil) return 'trapped'
@@ -445,6 +503,10 @@ export class LocalFighter {
     if (this.ult) return 'ult'
     if (this.special?.kind === 'plane') return 'plane'
     if (this.special?.kind === 'cast' || (this.special?.kind === 'charge' && now - this.special.at >= STONE_THROW.tapMs)) return 'special'
+    if (this.strong) {
+      if (this.strong.phase !== 'swing') return 'charge'
+      return this.strong.dir === 'up' ? 'strongUp' : this.strong.dir === 'down' ? 'strongDown' : 'strong'
+    }
     if (this.attack) return this.attack.dir === 'up' ? 'attackUp' : this.attack.dir === 'side' ? 'attack' : 'attackDown'
     if (this.grab?.phase === 'reach') return 'grab'
     if (this.grab?.phase === 'hold') return now - this.grab.pummelAt < PUMMEL_ANIM_MS ? 'pummel' : 'hold'
@@ -496,7 +558,11 @@ export class LocalFighter {
       v.x = approach(v.x, dir * this.stats.runSpeed * STONE_THROW.chargeMoveFactor, (accel * dtMs) / 1000)
       return
     }
-    if (this.grab || this.shielding || (this.attack && grounded) || this.special?.kind === 'cast') {
+    if (this.strong?.phase === 'swing') {
+      v.x = approach(v.x, 0, (1400 * dtMs) / 1000)
+      return
+    }
+    if (this.grab || this.shielding || this.strong || (this.attack && grounded) || this.special?.kind === 'cast') {
       v.x = approach(v.x, 0, ((this.attack ? 900 : 3000) * dtMs) / 1000)
       return
     }
@@ -535,19 +601,14 @@ export class LocalFighter {
       return
     }
 
+    if (input.attackPressed && now >= this.attackReadyAt && !this.ult && grounded) {
+      this.strong = { phase: 'hold', at: now, dir: input.up ? 'up' : input.down ? 'down' : 'side' }
+      return
+    }
+
     if (input.attackPressed && now >= this.attackReadyAt && !this.ult) {
       const dir: AttackDir = input.up ? 'up' : input.down ? (grounded ? 'down' : 'downAir') : 'side'
-      const spec = moveSpec(this.element, dir)
-      this.attack = { at: now, until: now + spec.durationMs, hasHit: false, dir }
-      this.attackReadyAt = now + this.stats.attack.cooldownMs + (dir === 'side' ? 0 : 60)
-      const v = this.body.velocity
-      if (dir === 'side') {
-        const lunge = grounded ? ATTACK_LUNGE : ATTACK_LUNGE * 0.5
-        v.x = Phaser.Math.Clamp(v.x + this.facing * lunge, -this.stats.runSpeed * 1.25, this.stats.runSpeed * 1.25)
-      } else if (dir === 'downAir') v.y = Math.max(v.y, 260)
-      else if (dir === 'up' && !grounded) v.y = Math.min(v.y, -120)
-      sfx.whoosh(dir === 'side' ? 0.45 : 0.6)
-      cry(this.element, 'attack', 0.45)
+      this.startAttack(now, dir, grounded)
     }
 
     if (input.specialPressed && !this.attack && !this.ult && this.canUseSpecial) {
@@ -563,6 +624,164 @@ export class LocalFighter {
         if (granted && !this.destroyed && free) this.startUlt(this.scene.time.now)
       })
     }
+  }
+
+  private startAttack(now: number, dir: AttackDir, grounded: boolean) {
+    const spec = moveSpec(this.element, dir)
+    this.attack = { at: now, until: now + spec.durationMs, hasHit: false, dir }
+    this.attackReadyAt = now + this.stats.attack.cooldownMs + (dir === 'side' ? 0 : 60)
+    const v = this.body.velocity
+    if (dir === 'side') {
+      const lunge = grounded ? ATTACK_LUNGE : ATTACK_LUNGE * 0.5
+      v.x = Phaser.Math.Clamp(v.x + this.facing * lunge, -this.stats.runSpeed * 1.25, this.stats.runSpeed * 1.25)
+    } else if (dir === 'downAir') v.y = Math.max(v.y, 260)
+    else if (dir === 'up' && !grounded) v.y = Math.min(v.y, -120)
+    sfx.whoosh(dir === 'side' ? 0.45 : 0.6)
+    cry(this.element, 'attack', 0.45)
+  }
+
+  private updateStrong(now: number, input: FrameInput, opponent: RemoteFighter) {
+    const st = this.strong
+    if (!st) return
+    if (st.phase === 'hold') {
+      if (!input.attack) {
+        this.strong = null
+        this.startAttack(now, st.dir, this.grounded)
+      } else if (now - st.at >= STRONG.holdMs) {
+        this.strong = { phase: 'charge', at: now, dir: st.dir }
+        this.lastChargeTick = now
+      }
+      return
+    }
+    if (st.phase === 'charge') {
+      const held = now - st.at
+      if (!input.attack || held >= STRONG.maxChargeMs) {
+        const charge = Math.min(1, held / STRONG.maxChargeMs)
+        this.strong = { phase: 'swing', at: now, dir: st.dir, charge, hasHit: false }
+        sfx.whoosh(0.9)
+        cry(this.element, 'attack', 0.9)
+      } else if (now - this.lastChargeTick > 120) {
+        this.lastChargeTick = now
+        sfx.charge(held / STRONG.maxChargeMs)
+      }
+      return
+    }
+    const t = now - st.at
+    if (st.dir === 'side' && t >= STRONG.startupMs && t - 16 < STRONG.startupMs) {
+      this.body.velocity.x = this.facing * STRONG.lunge
+    }
+    if (t >= STRONG.startupMs && t < STRONG.startupMs + STRONG.activeMs && !st.hasHit) {
+      const b = strongBox(this.element, this.x, this.y, this.facing, st.dir)
+      const box = new Phaser.Geom.Rectangle(b.x, b.y, b.width, b.height)
+      if (this.touches(opponent, () => intersectsRect(box, opponent.hurtbox))) {
+        st.hasHit = true
+        const spec = strongSpec(this.element, st.charge, st.dir)
+        const contact = Phaser.Geom.Rectangle.Intersection(box, opponent.hurtbox)
+        const dirX = st.dir === 'down' ? (Math.sign(opponent.x - this.x) || this.facing) * spec.dirX : spec.dirX * this.facing
+        const move: MoveId = st.dir === 'up' ? 'strongUp' : st.dir === 'down' ? 'strongDown' : 'strong'
+        this.hit(opponent, spec.damage, spec.power, dirX, spec.dirY, 'strong', contact.centerX, contact.centerY, move)
+      }
+    }
+    if (t >= STRONG.startupMs + STRONG.activeMs) {
+      this.strong = null
+      this.attackReadyAt = now + STRONG.endLagMs
+    }
+  }
+
+  private tryLedge(now: number, input: FrameInput, opponent: RemoteFighter) {
+    if (this.ledge || this.grounded || now < this.regrabAt || input.down || this.deadUntil !== null) return
+    if (now < this.hitstunUntil || now < this.freezeUntil || this.grab || this.grabbed || this.ult || this.strong) return
+    if (this.special && this.special.kind !== 'plane') return
+    const side = ledgeInReach(this.element, this.x, this.y, this.body.velocity.y)
+    if (side === null) return
+    const taken = (opponent.action === 'ledge' || opponent.action === 'climb') && Math.sign(opponent.x - STAGE.x) === side
+    if (taken) return
+    if (this.special?.kind === 'plane') this.endPlane(now)
+    this.attack = null
+    this.airDodge = null
+    this.airDodgeUsed = false
+    this.planeUsed = false
+    this.airJumpsLeft = this.stats.airJumps
+    this.facing = side === 1 ? -1 : 1
+    this.ledge = { side, at: now, climbAt: null, attackAfter: false }
+    const pos = ledgeHang(this.element, side)
+    this.body.reset(pos.x, pos.y)
+    this.body.moves = false
+    sfx.land()
+  }
+
+  private updateLedge(now: number, input: FrameInput) {
+    const ledge = this.ledge!
+    if (ledge.climbAt !== null) {
+      const u = (now - ledge.climbAt) / LEDGE.climbMs
+      if (u < 1) {
+        const pos = ledgeClimb(this.element, ledge.side, u)
+        this.body.reset(pos.x, pos.y)
+        return
+      }
+      const stand = ledgeStand(this.element, ledge.side)
+      this.ledge = null
+      this.body.reset(stand.x, stand.y)
+      this.body.moves = true
+      if (ledge.attackAfter) this.startAttack(now, 'side', true)
+      return
+    }
+    const pos = ledgeHang(this.element, ledge.side)
+    this.body.reset(pos.x, pos.y)
+    const t = now - ledge.at
+    if (t < LEDGE.inputDelayMs) return
+    const toward = ledge.side === 1 ? input.leftPressed : input.rightPressed
+    const away = ledge.side === 1 ? input.rightPressed : input.leftPressed
+    if (input.jumpPressed && !input.upTap) {
+      this.leaveLedge(now)
+      this.body.setVelocity(-ledge.side * 140, -this.stats.jumpSpeed * LEDGE.jumpFactor)
+      sfx.jump()
+    } else if (input.attackPressed) {
+      ledge.climbAt = now
+      ledge.attackAfter = true
+    } else if (input.upTap || toward) {
+      ledge.climbAt = now
+      sfx.whoosh(0.3)
+    } else if (input.downTap || away || t > LEDGE.maxHangMs) {
+      this.leaveLedge(now)
+      this.body.setVelocity(ledge.side * 30, 60)
+    }
+  }
+
+  private leaveLedge(now: number) {
+    this.ledge = null
+    this.regrabAt = now + LEDGE.regrabMs
+    this.body.moves = true
+  }
+
+  startSuddenDeath(now: number, spawn: { x: number; y: number }, facing: 1 | -1, damage: number) {
+    this.releaseHold(false)
+    this.cancelUlt()
+    this.cancelSpecial(now)
+    this.attack = null
+    this.strong = null
+    this.ledge = null
+    this.grab = null
+    this.grabbed = null
+    this.shielding = false
+    this.airDodge = null
+    this.trappedUntil = 0
+    this.hitstunUntil = 0
+    this.dizzyUntil = 0
+    this.freezeUntil = 0
+    this.resumeVelocity = null
+    this.launching = false
+    this.deadUntil = null
+    this.damage = damage
+    this.facing = facing
+    this.shield = SHIELD.max
+    this.airJumpsLeft = this.stats.airJumps
+    this.invincibleUntil = now + 1200
+    this.stale.reset()
+    this.body.enable = true
+    this.body.moves = true
+    this.body.setAllowGravity(true)
+    this.body.reset(spawn.x, spawn.y)
   }
 
   private updateShield(now: number, dtMs: number, input: FrameInput, busy: boolean, grounded: boolean) {
@@ -685,7 +904,7 @@ export class LocalFighter {
     v.x = approach(v.x, this.facing * PLANE.speed, (900 * dtMs) / 1000)
     const tip = planeTip(this.x, this.y, this.facing, this.stats.width, this.stats.height)
     if (this.touches(opponent, () => intersectsRect(new Phaser.Geom.Rectangle(tip.x, tip.y, tip.width, tip.height), opponent.hurtbox))) {
-      this.hit(opponent, PLANE.damage, PLANE.power, this.facing, -0.45, 'special', opponent.x, opponent.y)
+      this.hit(opponent, PLANE.damage, PLANE.power, this.facing, -0.45, 'special', opponent.x, opponent.y, 'plane')
       this.endPlane(now)
       this.resumeVelocity = { x: -this.facing * 160, y: -260 }
       return
@@ -749,12 +968,12 @@ export class LocalFighter {
         const ready = trapArmed(p, now) && opponent.isGrounded && now - this.lastTrapAt > TRAP.holdMs + TRAP.immuneMs
         if (!ready || opponent.action === 'grabbed' || !trapCatches(p, target)) return true
         this.lastTrapAt = now
-        this.hit(opponent, TRAP.damage, 0, 0, 0, 'trap', p.x, p.y)
+        this.hit(opponent, TRAP.damage, 0, 0, 0, 'trap', p.x, p.y, 'trap')
         return false
       }
       if (!overlaps(propBox(p), target)) return true
       const spec = p.k === 'rock' ? ROCK : PEBBLE
-      this.hit(opponent, spec.damage, spec.power, Math.sign(p.vx) || this.facing, p.k === 'rock' ? -0.6 : -0.35, 'special', p.x, p.y)
+      this.hit(opponent, spec.damage, spec.power, Math.sign(p.vx) || this.facing, p.k === 'rock' ? -0.6 : -0.35, 'special', p.x, p.y, p.k)
       if (p.k === 'pebble') sfx.pebble()
       return false
     })
@@ -888,7 +1107,7 @@ export class LocalFighter {
       this.attack.hasHit = true
       const contact = Phaser.Geom.Rectangle.Intersection(box, opponent.hurtbox)
       const dirX = dir === 'down' ? (Math.sign(opponent.x - this.x) || this.facing) * spec.dirX : spec.dirX * this.facing
-      this.hit(opponent, spec.damage, spec.power, dirX, spec.dirY, 'hit', contact.centerX, contact.centerY)
+      this.hit(opponent, spec.damage, spec.power, dirX, spec.dirY, 'hit', contact.centerX, contact.centerY, dir)
     }
   }
 
@@ -961,17 +1180,25 @@ export class LocalFighter {
     return opponent.canBeHit && test()
   }
 
-  private hit(opponent: RemoteFighter, damage: number, power: number, dirX: number, dirY: number, kind: HitKind, x: number, y: number) {
+  private hit(opponent: RemoteFighter, damage: number, power: number, dirX: number, dirY: number, kind: HitKind, x: number, y: number, move?: MoveId) {
     const shielded = opponent.action === 'shield' && kind !== 'throw' && kind !== 'pummel'
+    if (move) {
+      const f = this.stale.use(move)
+      damage = staleDamage(damage, f)
+      power = stalePower(power, f)
+    }
     this.hooks.sendHit({ damage, power, dirX, dirY, kind })
     if (shielded) sfx.shieldHit()
     else if (kind === 'pummel') sfx.pummel()
     else if (kind === 'trap') sfx.trapSnap()
-    else {
+    else if (kind === 'strong') {
+      sfx.strongHit()
+      cry(opponent.element, 'hurt', 1)
+    } else {
       sfx.hit(Math.min(1, damage / 20 + (kind === 'ult' ? 0.4 : 0)))
       cry(opponent.element, 'hurt', 0.7)
     }
-    const stop = kind === 'pummel' ? 60 : hitstopMs(damage) * (shielded ? 0.6 : 1)
+    const stop = kind === 'pummel' ? 60 : hitstopMs(damage) * (shielded ? 0.6 : kind === 'strong' ? 1.5 : 1)
     if (shielded) opponent.view.shieldHit()
     else opponent.view.hurt(kind === 'pummel' ? 0.25 : Math.min(1, power / 650), stop)
     if (kind !== 'throw' && kind !== 'pummel' && kind !== 'trap' && !(kind === 'special' && this.element === 'pierre')) {
@@ -996,9 +1223,12 @@ export class LocalFighter {
     this.cancelSpecial(now)
     this.trappedUntil = 0
     this.attack = null
+    this.strong = null
+    this.ledge = null
     this.grab = null
     this.shielding = false
     this.airDodge = null
+    this.launching = false
     this.deadUntil = now + RESPAWN_DELAY_MS
     this.body.stop()
     this.body.enable = false
@@ -1049,6 +1279,27 @@ export class LocalFighter {
       this.scene.game.loop.delta,
     )
   }
+}
+
+const IDLE_INPUT: FrameInput = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  jumpPressed: false,
+  downPressed: false,
+  upTap: false,
+  downTap: false,
+  leftPressed: false,
+  rightPressed: false,
+  attackPressed: false,
+  attack: false,
+  ultPressed: false,
+  shield: false,
+  grabPressed: false,
+  specialPressed: false,
+  special: false,
+  anyPressed: false,
 }
 
 function approach(value: number, target: number, maxDelta: number) {

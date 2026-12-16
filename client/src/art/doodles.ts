@@ -177,15 +177,18 @@ function drawScissors(ctx: CanvasRenderingContext2D, w: number, h: number, rng: 
 const PENCIL_COLORS = ['#f7c948', '#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa']
 const PEN_COLORS = ['#1565c0', '#c62828', '#263238', '#2e7d32']
 
+const RULER_COLORS = ['#fff3c4', '#d7f0ff', '#ffe0ec', '#e3f6d8']
+
 export interface PlatformDecor {
-  kind: 'crayon' | 'stylo'
+  kind: 'crayon' | 'stylo' | 'regle'
   color: string
   tipRight: boolean
 }
 
 export function rollPlatformDecor(seed: number, count: number): PlatformDecor[] {
   const rng = createRng(seed)
-  return Array.from({ length: count }, () => {
+  return Array.from({ length: count }, (_, i): PlatformDecor => {
+    if (i === 0) return { kind: 'regle', color: pick(rng, RULER_COLORS), tipRight: true }
     const kind = rng() < 0.5 ? 'crayon' : 'stylo'
     return { kind, color: pick(rng, kind === 'crayon' ? PENCIL_COLORS : PEN_COLORS), tipRight: rng() < 0.5 }
   })
@@ -203,9 +206,38 @@ export function drawPlatform(decor: PlatformDecor, width: number, height: number
     ctx.scale(-1, 1)
   }
   const rng = createRng(5000)
-  if (decor.kind === 'crayon') drawPencil(ctx, width, height, decor.color, rng)
+  if (decor.kind === 'regle') drawRuler(ctx, width, height, decor.color, rng)
+  else if (decor.kind === 'crayon') drawPencil(ctx, width, height, decor.color, rng)
   else drawPen(ctx, width, height, decor.color, rng)
   return canvas
+}
+
+function drawRuler(ctx: CanvasRenderingContext2D, w: number, h: number, color: string, rng: Rng) {
+  const lw = Math.max(2, h * 0.07)
+  sketchShape(ctx, rectPoints(0, 0, w, h), rng, { fill: color, width: lw, amp: 0.6 })
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'
+  ctx.fillRect(lw, lw, w - lw * 2, h * 0.16)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.08)'
+  ctx.fillRect(lw, h * 0.78, w - lw * 2, h * 0.22 - lw)
+  const step = 10
+  ctx.strokeStyle = 'rgba(43, 43, 43, 0.75)'
+  ctx.lineCap = 'round'
+  for (let i = 1; i * step < w - 6; i++) {
+    const big = i % 10 === 0
+    const mid = i % 5 === 0
+    ctx.lineWidth = big ? 2 : 1.3
+    ctx.beginPath()
+    ctx.moveTo(i * step, lw)
+    ctx.lineTo(i * step, lw + h * (big ? 0.42 : mid ? 0.3 : 0.18))
+    ctx.stroke()
+    if (big && h >= 30) {
+      ctx.fillStyle = 'rgba(43, 43, 43, 0.8)'
+      ctx.font = `${Math.round(h * 0.3)}px "Patrick Hand", sans-serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(String(i / 10), i * step, h * 0.66)
+    }
+  }
 }
 
 function drawPencil(ctx: CanvasRenderingContext2D, w: number, h: number, color: string, rng: Rng) {

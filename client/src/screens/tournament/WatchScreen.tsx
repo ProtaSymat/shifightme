@@ -13,6 +13,7 @@ import { HandIcon } from '../room/rps/HandIcon'
 import { STAGE_LABEL } from './view'
 import '../screens.css'
 import './tournament.css'
+import { t as tr } from '../../i18n'
 
 interface Props {
   state: ClientRoomState
@@ -26,11 +27,12 @@ export function WatchScreen({ state, match, watchers, onStop }: Props) {
   const bar = (
     <div className="watch-bar">
       <span className="watch-title">
-        Spectateur · {STAGE_LABEL[match.stage]}
+        {tr('watch.title')}
+        <span className="watch-stage">{STAGE_LABEL[match.stage]}</span>
         <Watchers names={watchers} className="watch-eyes" />
       </span>
       <button className="btn btn-small" onClick={onStop}>
-        Retour au tableau
+        {tr('watch.back')}
       </button>
     </div>
   )
@@ -40,7 +42,7 @@ export function WatchScreen({ state, match, watchers, onStop }: Props) {
       <div className="fight">
         <WatchView state={state} />
         {bar}
-        {state.timeUp && <div className="sticky fight-banner">Temps écoulé !</div>}
+        {state.timeUp && <div className="sticky fight-banner">{tr('common.timeUp')}</div>}
         <FightClock deadlineAt={state.winner === null ? state.deadlineAt : null} />
         <EmoteBurst />
         <EmotePicker />
@@ -60,19 +62,19 @@ export function WatchScreen({ state, match, watchers, onStop }: Props) {
           <h3 className="t-board-title">{STAGE_LABEL[match.stage]}</h3>
           <div className="watch-versus">
             <Side player={a} slot={0} reveal={reveal?.choices[0] ?? null} />
-            <span className="watch-vs">contre</span>
+            <span className="watch-vs">{tr('watch.vs')}</span>
             <Side player={b} slot={1} reveal={reveal?.choices[1] ?? null} />
           </div>
           <p className="chalk-line watch-phase">
             {winner
-              ? `${winner.name} gagne le match !`
+              ? tr('watch.wins', { name: winner.name })
               : state.phase === 'fight-intro'
-                ? 'Le combat va commencer…'
+                ? tr('watch.soon')
                 : reveal
                   ? reveal.winner === null
-                    ? 'Égalité, on rejoue !'
-                    : `Manche pour ${state.players.find((p) => p.slot === reveal.winner)?.name ?? '?'}`
-                  : `Chifoumi, manche ${state.round}`}
+                    ? tr('watch.draw')
+                    : tr('watch.roundFor', { name: state.players.find((p) => p.slot === reveal.winner)?.name ?? '?' })
+                  : tr('watch.round', { n: state.round })}
           </p>
         </Chalkboard>
       </main>
@@ -94,7 +96,7 @@ function Side({ player, slot, reveal }: { player?: PublicPlayer; slot: Slot; rev
         ))}
       </span>
       <span className="watch-hand">
-        {reveal ? <HandIcon element={reveal} label mirrored={slot === 1} /> : player?.hasChosen ? 'a choisi' : 'réfléchit…'}
+        {reveal ? <HandIcon element={reveal} label mirrored={slot === 1} /> : player?.hasChosen ? tr('watch.chose') : tr('watch.thinking')}
       </span>
     </div>
   )

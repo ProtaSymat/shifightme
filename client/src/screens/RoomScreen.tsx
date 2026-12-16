@@ -4,7 +4,7 @@ import { STAGE_LABEL } from './tournament/view'
 import { FightClock } from './room/FightClock'
 import { EmoteBurst } from '../components/Emotes'
 import { Watchers } from '../components/Watchers'
-import { otherSlot, type BotLevel, type Element, type Slot } from '../../../shared/rules'
+import { otherSlot, type BotLevel, type Element, type MapChoice, type Slot } from '../../../shared/rules'
 import { Classroom } from '../components/Classroom'
 import { FightIntro } from './room/FightIntro'
 import { Over } from './room/Over'
@@ -14,6 +14,7 @@ import { FightView, loadFightGame } from './FightView'
 import { leaveLandscape } from '../device'
 import { useEffect } from 'react'
 import './screens.css'
+import { t, tServer } from '../i18n'
 
 export interface TournamentMatchInfo {
   stage: Stage
@@ -32,6 +33,7 @@ interface Props {
   onRematch: () => void
   onLeave: () => void
   onAddBot: (level: BotLevel) => void
+  onMap: (map: MapChoice) => void
 }
 
 export interface Players {
@@ -39,8 +41,8 @@ export interface Players {
   opponent: PublicPlayer
 }
 
-export function RoomScreen({ state, mySlot, tournament, connected, error, onChoose, onFightReady, onRematch, onLeave, onAddBot }: Props) {
-  const title = tournament ? STAGE_LABEL[tournament.stage] : `Salle ${state.code}`
+export function RoomScreen({ state, mySlot, tournament, connected, error, onChoose, onFightReady, onRematch, onLeave, onAddBot, onMap }: Props) {
+  const title = tournament ? STAGE_LABEL[tournament.stage] : t('room.title', { code: state.code })
   const preload = state.phase === 'rps' || state.phase === 'rps-reveal' || state.phase === 'fight-intro'
   useEffect(() => {
     if (preload) void loadFightGame()
@@ -58,8 +60,8 @@ export function RoomScreen({ state, mySlot, tournament, connected, error, onChoo
   if (state.phase === 'fight' && state.fight) {
     return (
       <div className="fight">
-        {opponentGone && <div className="sticky pink fight-banner">Connexion de l’adversaire perdue…</div>}
-        {state.timeUp && <div className="sticky fight-banner">Temps écoulé !</div>}
+        {opponentGone && <div className="sticky pink fight-banner">{t('common.lostWith', { name: opponent?.name ?? '' })}</div>}
+        {state.timeUp && <div className="sticky fight-banner">{t('common.timeUp')}</div>}
         {tournament && <FightClock deadlineAt={state.winner === null ? state.deadlineAt : null} />}
         {tournament && <Watchers names={tournament.watchers} className="fight-watchers" />}
         {tournament && <EmoteBurst />}
@@ -88,19 +90,19 @@ export function RoomScreen({ state, mySlot, tournament, connected, error, onChoo
           {tournament && <EmoteBurst />}
           {tournament && state.phase === 'over' ? (
             <button className="btn btn-small" onClick={tournament.onBack}>
-              Tableau
+              {t('room.board')}
             </button>
           ) : (
             <button className="btn btn-small" onClick={onLeave}>
-              Sortir
+              {t('common.leave')}
             </button>
           )}
         </header>
-        {!connected && <div className="sticky pink rps-room-banner">Connexion perdue, on se reconnecte…</div>}
+        {!connected && <div className="sticky pink rps-room-banner">{t('common.lost')}</div>}
         {opponentGone && (
-          <div className="sticky pink rps-room-banner">Connexion perdue avec {opponent.name}, on attend son retour…</div>
+          <div className="sticky pink rps-room-banner">{t('common.lostWith', { name: opponent.name })}</div>
         )}
-        {error && <p className="error rps-room-banner">{error}</p>}
+        {error && <p className="error rps-room-banner">{tServer(error)}</p>}
       </>
     )
   }
@@ -109,20 +111,20 @@ export function RoomScreen({ state, mySlot, tournament, connected, error, onChoo
     <Classroom>
       <main className="room-main">
         <header className="room-header">
-          <span className="label-card room-tag">Salle {state.code}</span>
+          <span className="label-card room-tag">{t('room.title', { code: state.code })}</span>
           <button className="btn btn-small" onClick={onLeave}>
-            Sortir
+            {t('common.leave')}
           </button>
         </header>
 
-        {!connected && <div className="sticky pink banner">Connexion perdue, on se reconnecte…</div>}
+        {!connected && <div className="sticky pink banner">{t('common.lost')}</div>}
         {opponentGone && (
-          <div className="sticky pink banner">Connexion perdue avec {opponent.name}, on attend son retour…</div>
+          <div className="sticky pink banner">{t('common.lostWith', { name: opponent.name })}</div>
         )}
 
-        {state.phase === 'waiting' && me && <Waiting code={state.code} me={me} onAddBot={onAddBot} />}
+        {state.phase === 'waiting' && me && <Waiting code={state.code} me={me} map={state.mapChoice ?? 'montagnes'} onAddBot={onAddBot} onMap={onMap} />}
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error">{tServer(error)}</p>}
       </main>
     </Classroom>
   )

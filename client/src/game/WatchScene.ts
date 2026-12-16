@@ -1,12 +1,12 @@
 import * as Phaser from 'phaser'
 import type { FighterSnapshot, RoomState } from '../../../shared/protocol'
-import { otherSlot, type Element, type Slot } from '../../../shared/rules'
+import { FIGHT_STOCKS, otherSlot, type Element, type Slot } from '../../../shared/rules'
 import { SPAWNS, STAGE, STAGE_TOP, WORLD } from '../../../shared/arena'
 import type { GameSocket } from '../net/socket'
 import { ELEMENT_INFO } from '../elements'
 import { sfx } from '../audio/sfx'
 import { buildArena } from './arena'
-import { frameCamera } from './camera'
+import { SLOWMO_MS, SLOWMO_SCALE, frameCamera } from './camera'
 import { healBurst, popText, ring, shieldShatter, speedStreak } from './effects'
 import { SIDE_COLOR } from './FighterView'
 import type { HudScene } from './HudScene'
@@ -14,6 +14,7 @@ import { MedkitView, type PickupKind } from './medkit'
 import { sampleFrame } from './quality'
 import { RemoteFighter } from './RemoteFighter'
 import { createBaseTextures } from './textures'
+import { t as tr } from '../i18n'
 
 export interface WatchSceneOptions {
   socket: GameSocket
@@ -30,6 +31,11 @@ export class WatchScene extends Phaser.Scene {
   private gameShown = false
   private lastStreakAt = 0
   private pickups: Record<PickupKind, MedkitView | null> = { medkit: null, star: null }
+  private slowUntil = 0
+  private slowTarget: Slot | null = null
+  private lives: [number, number] = [FIGHT_STOCKS, FIGHT_STOCKS]
+  private finalShown = false
+  private suddenDeath = false
 
   constructor(private readonly opts: WatchSceneOptions) {
     super('fight')
@@ -41,7 +47,7 @@ export class WatchScene extends Phaser.Scene {
     const nameOf = (slot: Slot) => initialState.players.find((p) => p.slot === slot)?.name ?? '?'
     this.room = initialState
 
-    const backdrop = createBaseTextures(this, WORLD.width, WORLD.height, STAGE_TOP)
+    const backdrop = createBaseTextures(this, WORLD.width, WORLD.height, STAGE_TOP, fight.map ?? 'montagnes')
     this.add.image(0, 0, backdrop).setOrigin(0).setDepth(0)
     buildArena(this, fight.decorSeed)
 
@@ -53,7 +59,7 @@ export class WatchScene extends Phaser.Scene {
         SPAWNS[slot],
         slot === 0 ? 1 : -1,
         {
-          onDeath: (x, y) => this.knockOut(x, y, SLOT_COLOR[slot], nameOf(slot)),
+          onDeath: (x, y) => this.knockOut(slot, x, y, SLOT_COLOR[slot], nameOf(slot)),
           onShieldBreak: (x, y) => this.shieldBreak(x, y),
         },
         fight.elements[otherSlot(slot)],
@@ -76,6 +82,20 @@ export class WatchScene extends Phaser.Scene {
       this.room = state
       this.syncPickup('medkit')
       this.syncPickup('star')
+      if (state.fight?.suddenDeath && !this.suddenDeath) {
+        this.suddenDeath = true
+        this.lives = [1, 1]
+        sfx.suddenDeath()
+        this.hud?.suddenDeath()
+      }
+    }
+    const onFinale = ({ slot }: { slot: Slot }) => {
+      if (this.time.now < this.slowUntil || this.finalShown) return
+      this.slowUntil = this.time.now + SLOWMO_MS
+      this.slowTarget = slot
+      this.zoomKick = Math.max(this.zoomKick, 0.22)
+      sfx.finalHit()
+      this.hud?.slowmo(SLOWMO_MS)
     }
     const onStarred = ({ slot }: { slot: Slot }) => {
       const who = this.fighters[slot]
@@ -96,12 +116,14 @@ export class WatchScene extends Phaser.Scene {
     socket.on('room:state', onState)
     socket.on('fight:healed', onHealed)
     socket.on('fight:starred', onStarred)
+    socket.on('fight:finale', onFinale)
     this.events.once(Phaser.Scenes.Events.DESTROY, () => {
       socket.off('watch:snapshot', onSnapshot)
       socket.off('fight:ult', onUlt)
       socket.off('room:state', onState)
       socket.off('fight:healed', onHealed)
       socket.off('fight:starred', onStarred)
+      socket.off('fight:finale', onFinale)
       this.fighters.forEach((f) => f.destroy())
     })
 
@@ -114,7 +136,9 @@ export class WatchScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number) {
-    const dt = Math.min(delta, 50)
+    const slow = time < this.slowUntil
+    this.tweens.timeScale = slow ? SLOWMO_SCALE : 1
+    const dt = Math.min(delta, 50) * (slow ? SLOWMO_SCALE : 1)
     sampleFrame(delta)
     const [a, b] = this.fighters
     a.update(time, dt)
@@ -129,7 +153,7 @@ export class WatchScene extends Phaser.Scene {
     this.zoomKick *= Math.pow(0.001, dt / 1000)
     frameCamera(
       this.cameras.main,
-      this.fighters.filter((f) => !f.isDead).map((f) => ({ x: f.x, y: f.y })),
+      this.fighters.filter((f, i) => !f.isDead && (!slow || this.slowTarget === null || this.slowTarget === i)).map((f) => ({ x: f.x, y: f.y })),
       this.zoomKick,
       dt,
     )
@@ -143,10 +167,12 @@ export class WatchScene extends Phaser.Scene {
 
     if (this.room.winner !== null && !this.gameShown) {
       this.gameShown = true
+      const loser = this.fighters[otherSlot(this.room.winner)]
+      if (!this.room.timeUp && !this.finalShown) this.finalKo(loser.x, loser.y, SLOT_COLOR[otherSlot(this.room.winner)])
       this.fighters[this.room.winner].view.celebrate()
       const winner = this.room.players.find((p) => p.slot === this.room.winner)
-      this.hud?.gameOver(winner?.name ?? '?', false)
-      this.time.delayedCall(1100, () => sfx.gameSet())
+      this.hud?.gameOver(winner?.name ?? '?', false, this.finalShown)
+      if (!this.finalShown) this.time.delayedCall(1100, () => sfx.gameSet())
     }
   }
 
@@ -167,7 +193,7 @@ export class WatchScene extends Phaser.Scene {
   private shieldBreak(x: number, y: number) {
     shieldShatter(this, x, y, 50, 0xffffff)
     this.cameras.main.shake(200, 0.01)
-    popText(this, x, y - 80, 'Bouclier brisé !', '#ffffff')
+    popText(this, x, y - 80, tr('fight.shieldBreak'), '#ffffff')
   }
 
   private ultFanfare(element: Element, left: boolean) {
@@ -177,7 +203,18 @@ export class WatchScene extends Phaser.Scene {
     this.zoomKick = Math.max(this.zoomKick, 0.12)
   }
 
-  private knockOut(x: number, y: number, color: number, name: string) {
+  private finalKo(x: number, y: number, color: number) {
+    if (this.finalShown) return
+    this.finalShown = true
+    sfx.bigKo()
+    const p = this.toScreen(x, y)
+    this.hud?.finalKo(p.x, p.y, color)
+    this.cameras.main.shake(500, 0.02)
+  }
+
+  private knockOut(slot: Slot, x: number, y: number, color: number, name: string) {
+    this.lives[slot] = Math.max(0, this.lives[slot] - 1)
+    if (this.lives[slot] === 0 || (this.room.winner !== null && !this.room.timeUp)) return this.finalKo(x, y, color)
     sfx.ko()
     const p = this.toScreen(x, y)
     this.hud?.ko(p.x, p.y, color, name)

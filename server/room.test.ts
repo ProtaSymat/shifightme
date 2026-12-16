@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BASE_ULTS, BONUS_ULTS, FIGHT_COUNTDOWN_MS, FIGHT_STOCKS, MEDKIT, STAR, TOURNAMENT, resolveRps } from '../shared/rules'
+import { BASE_ULTS, BONUS_ULTS, FIGHT_COUNTDOWN_MS, FIGHT_STOCKS, MEDKIT, STAR, TOURNAMENT, MAPS, resolveRps, type BotLevel, type MapChoice } from '../shared/rules'
 import { Room, type RoomHooks } from './room'
 
 function setup() {
@@ -49,6 +49,29 @@ describe('Room', () => {
     expect(room.addPlayer('Charlie').ok).toBe(false)
   })
 
+  it('laisse l’organisateur choisir le décor, tiré au sort au début du combat si dé', () => {
+    const { room, flush } = startedRoom()
+    expect(room.toState().mapChoice).toBe('montagnes')
+    expect(room.setMap(1, 'mer').ok).toBe(false)
+    expect(room.setMap(0, 'nimporte' as MapChoice).ok).toBe(false)
+    expect(room.setMap(0, 'random').ok).toBe(true)
+    for (let i = 0; i < 2; i++) {
+      room.choose(0, 'feuille')
+      room.choose(1, 'pierre')
+      flush()
+    }
+    expect(MAPS).toContain(room.toState().fight?.map)
+
+    const other = startedRoom()
+    other.room.setMap(0, 'dessin')
+    for (let i = 0; i < 2; i++) {
+      other.room.choose(0, 'feuille')
+      other.room.choose(1, 'pierre')
+      other.flush()
+    }
+    expect(other.room.toState().fight?.map).toBe('dessin')
+  })
+
   it("ne révèle pas le choix de l'adversaire avant la fin de la manche", () => {
     const { room } = startedRoom()
     room.choose(0, 'pierre')
@@ -93,6 +116,8 @@ describe('Room', () => {
       ultsLeft: [BASE_ULTS + BONUS_ULTS, BASE_ULTS],
       bonusSlot: 0,
       decorSeed: expect.any(Number),
+      map: 'montagnes',
+      suddenDeath: false,
       medkit: null,
       star: null,
     })
@@ -226,7 +251,7 @@ describe('Room', () => {
 })
 
 describe('Room en tournoi', () => {
-  function tournamentRoom() {
+  function tournamentRoom(bots: [BotLevel | null, BotLevel | null] = [null, null]) {
     const timers: Array<{ fn: () => void; ms: number }> = []
     let time = 10_000
     const hooks: RoomHooks = {
@@ -242,8 +267,8 @@ describe('Room en tournoi', () => {
       now: () => time,
     }
     const room = new Room('TOUR', hooks, { tournament: true })
-    room.addPlayer('Alice')
-    room.addPlayer('Bob')
+    room.addPlayer('Alice', bots[0])
+    room.addPlayer('Bob', bots[1])
     const flush = () => timers.splice(0).forEach((t) => t.fn())
     const pending = () => timers.map((t) => t.ms)
     return { room, flush, pending, advance: (ms: number) => (time += ms) }
@@ -285,15 +310,34 @@ describe('Room en tournoi', () => {
     expect(ctx.room.toState().phase).toBe('fight')
   })
 
-  it('au temps, gagne celui qui a le plus de vies puis le moins de dégâts', () => {
+  it('au temps, à égalité de vies, mort subite à 300 % puis le moins de dégâts', () => {
     const ctx = tournamentRoom()
     toFight(ctx)
-    expect(ctx.room.toState().msLeft).toBe(TOURNAMENT.fightMs)
+    expect(ctx.room.toState().msLeft).toBe(TOURNAMENT.humanFightMs)
     ctx.room.noteDamage(0, 80)
     ctx.room.noteDamage(1, 20)
     ctx.flush()
     let state = ctx.room.toState()
-    expect(state.winner).toBe(1)
+    expect(state.winner).toBeNull()
+    expect(state.fight?.suddenDeath).toBe(true)
+    expect(state.fight?.stocks).toEqual([1, 1])
+    expect(state.msLeft).toBe(TOURNAMENT.suddenDeathMs)
+
+    ctx.advance(1000)
+    expect(ctx.room.finale(0)).toBe(true)
+    expect(ctx.room.finale(0)).toBe(false)
+    ctx.advance(2000)
+    ctx.room.reportKo(0)
+    expect(ctx.room.toState().winner).toBe(1)
+
+    const slow = tournamentRoom()
+    toFight(slow)
+    slow.flush()
+    slow.room.noteDamage(0, 310)
+    slow.room.noteDamage(1, 340)
+    slow.flush()
+    state = slow.room.toState()
+    expect(state.winner).toBe(0)
     expect(state.timeUp).toBe(true)
 
     const other = tournamentRoom()
@@ -303,6 +347,20 @@ describe('Room en tournoi', () => {
     other.flush()
     state = other.room.toState()
     expect(state.winner).toBe(0)
+  })
+
+  it('deux humains ont 6 minutes, dès qu’un bot joue le combat dure 3 minutes', () => {
+    const humans = tournamentRoom()
+    toFight(humans)
+    expect(humans.room.toState().msLeft).toBe(6 * 60_000)
+
+    const bots = tournamentRoom(['expert', 'debutant'])
+    toFight(bots)
+    expect(bots.room.toState().msLeft).toBe(3 * 60_000)
+
+    const mixed = tournamentRoom([null, 'expert'])
+    toFight(mixed)
+    expect(mixed.room.toState().msLeft).toBe(3 * 60_000)
   })
 
   it('pas de revanche en tournoi', () => {

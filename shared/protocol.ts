@@ -1,4 +1,4 @@
-import type { BotLevel, Element, Emote, Slot } from './rules'
+import type { BotLevel, Element, Emote, MapChoice, MapId, Slot } from './rules'
 
 export type Phase =
   | 'waiting'
@@ -31,6 +31,8 @@ export interface FightState {
   ultsLeft: [number, number]
   bonusSlot: Slot
   decorSeed: number
+  map: MapId
+  suddenDeath: boolean
   medkit: Medkit | null
   star: Medkit | null
 }
@@ -53,6 +55,7 @@ export interface RoomState {
   timeUp: boolean
   msLeft: number | null
   tournament: boolean
+  mapChoice: MapChoice
 }
 
 export type TournamentPhase = 'lobby' | 'running' | 'done'
@@ -96,6 +99,7 @@ export interface TournamentState {
   players: TournamentPlayer[]
   matches: BracketMatch[]
   podium: string[]
+  mapChoice: MapChoice
 }
 
 export type FighterAction =
@@ -119,6 +123,12 @@ export type FighterAction =
   | 'trapped'
   | 'crouch'
   | 'dodge'
+  | 'ledge'
+  | 'climb'
+  | 'charge'
+  | 'strong'
+  | 'strongUp'
+  | 'strongDown'
 
 export type PropKind = 'pebble' | 'rock' | 'trap'
 
@@ -146,7 +156,7 @@ export interface FighterSnapshot {
   props: PropState[]
 }
 
-export type HitKind = 'hit' | 'ult' | 'pummel' | 'throw' | 'special' | 'trap'
+export type HitKind = 'hit' | 'strong' | 'ult' | 'pummel' | 'throw' | 'special' | 'trap'
 
 export interface HitEvent {
   damage: number
@@ -180,6 +190,7 @@ export interface ClientToServerEvents {
   'fight:grab': (event: GrabEvent) => void
   'fight:ult': (ack: Ack) => void
   'fight:ko': () => void
+  'fight:finale': () => void
   'fight:medkit': (payload: { id: number }, ack: Ack) => void
   'fight:star': (payload: { id: number }, ack: Ack) => void
   'match:rematch': () => void
@@ -189,6 +200,8 @@ export interface ClientToServerEvents {
   'tournament:capacity': (payload: { size: number }, ack: Ack) => void
   'tournament:watch': (payload: { matchId: number | null }, ack: Ack) => void
   'watch:emote': (payload: { emote: Emote }) => void
+  'room:map': (payload: { map: MapChoice }, ack: Ack) => void
+  'tournament:map': (payload: { map: MapChoice }, ack: Ack) => void
   'tournament:reset': (ack: Ack) => void
 }
 
@@ -204,4 +217,5 @@ export interface ServerToClientEvents {
   'fight:ult': (payload: { slot: Slot }) => void
   'fight:healed': (payload: { slot: Slot; amount: number }) => void
   'fight:starred': (payload: { slot: Slot }) => void
+  'fight:finale': (payload: { slot: Slot }) => void
 }

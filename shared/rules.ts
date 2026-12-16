@@ -12,7 +12,7 @@ export const BONUS_ULTS = 1
 
 export const REVEAL_DURATION_MS = 4300
 export const FIGHT_COUNTDOWN_MS = 3600
-export const GAME_END_DELAY_MS = 2600
+export const GAME_END_DELAY_MS = 3600
 
 const BEATS: Record<Element, Element> = {
   pierre: 'ciseaux',
@@ -58,7 +58,23 @@ export const TOURNAMENT = {
   rpsChoiceMs: 15000,
   readyMs: 20000,
   fightMs: 180000,
+  humanFightMs: 360000,
+  suddenDeathMs: 45000,
   roomCleanupMs: 30000,
+}
+
+export const SUDDEN_DEATH_DAMAGE = 300
+
+export const MAPS = ['montagnes', 'controle', 'dessin', 'mer'] as const
+export type MapId = (typeof MAPS)[number]
+export type MapChoice = MapId | 'random'
+
+export function isMapChoice(value: unknown): value is MapChoice {
+  return value === 'random' || MAPS.includes(value as MapId)
+}
+
+export function resolveMap(choice: MapChoice, random: () => number = Math.random): MapId {
+  return choice === 'random' ? MAPS[Math.floor(random() * MAPS.length)] : choice
 }
 
 export const EMOTES = ['😮', '👍', '👎', '❤️', '😂'] as const

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { resetTouchInput, touchInput, type TouchButton } from '../game/touchInput'
 import './TouchControls.css'
+import { t } from '../i18n'
 
 const TRAVEL = 40
 
@@ -125,18 +126,18 @@ export function TouchControls({ ultsLeft }: { ultsLeft: number }) {
       </div>
 
       <div className="touch-buttons">
-        <PadButton name="attack" label="Coup" className="btn-attack">
+        <PadButton name="attack" label={t('touch.attack')} className="btn-attack">
           <path d="M12 2l2.4 5.6L20 5l-2.2 5.8L23 13l-5.6 1.6L19 21l-5.4-3.2L12 23l-1.6-5.2L5 21l1.6-6.4L1 13l5.2-2.2L4 5l5.6 2.6z" />
         </PadButton>
-        <PadButton name="jump" label="Saut" className="btn-jump">
+        <PadButton name="jump" label={t('touch.jump')} className="btn-jump">
           <path d="M12 4l8 8h-5v8H9v-8H4z" />
         </PadButton>
-        <PadButton name="grab" label="Prise" className="btn-grab">
+        <PadButton name="grab" label={t('touch.grab')} className="btn-grab">
           <path d="M7 11V5.5a1.5 1.5 0 013 0V10h.5V3.5a1.5 1.5 0 013 0V10h.5V4.5a1.5 1.5 0 013 0V11h.5V7.5a1.5 1.5 0 013 0V15c0 4-3 7-7 7h-1c-3 0-4.6-1.4-6-3.6L3.3 13.6a1.6 1.6 0 012.6-1.8z" />
         </PadButton>
         <ShieldButton />
         <SpecialButton />
-        <PadButton name="ult" label="Ult" className={`btn-ult ${ultsLeft > 0 ? '' : 'spent'}`}>
+        <PadButton name="ult" label={t('touch.ult')} className={`btn-ult ${ultsLeft > 0 ? '' : 'spent'}`}>
           <path d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z" />
           {ultsLeft > 1 && <text x="12" y="15.5" className="ult-count">{ultsLeft}</text>}
         </PadButton>
@@ -155,6 +156,10 @@ function release(e: ReactPointerEvent<HTMLElement>) {
 }
 
 function PadButton({ name, label, className, children }: { name: TouchButton; label: string; className: string; children: ReactNode }) {
+  const up = (e: ReactPointerEvent<HTMLElement>) => {
+    release(e)
+    if (name === 'attack') touchInput.attack = false
+  }
   return (
     <button
       type="button"
@@ -163,10 +168,11 @@ function PadButton({ name, label, className, children }: { name: TouchButton; la
       onPointerDown={(e) => {
         press(e)
         touchInput.pressed.add(name)
+        if (name === 'attack') touchInput.attack = true
       }}
-      onPointerUp={release}
-      onPointerCancel={release}
-      onLostPointerCapture={release}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onLostPointerCapture={up}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         {children}
@@ -185,7 +191,7 @@ function ShieldButton() {
     <button
       type="button"
       className="pad-btn btn-shield"
-      aria-label="Bouclier"
+      aria-label={t('touch.shield')}
       onPointerDown={(e) => {
         press(e)
         touchInput.shield = true
@@ -198,7 +204,7 @@ function ShieldButton() {
         <circle cx="12" cy="12" r="9" />
         <path d="M8 8.5a5 5 0 014-2" className="shine" />
       </svg>
-      <span>Bouclier</span>
+      <span>{t('touch.shield')}</span>
     </button>
   )
 }
@@ -229,7 +235,7 @@ function SpecialButton() {
       ref={ref}
       type="button"
       className="pad-btn btn-special"
-      aria-label="Spécial"
+      aria-label={t('touch.special')}
       onPointerDown={(e) => {
         press(e)
         touchInput.special = true
@@ -242,7 +248,7 @@ function SpecialButton() {
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M13 2L4 14h6l-1 8 9-12h-6z" />
       </svg>
-      <span>Spécial</span>
+      <span>{t('touch.special')}</span>
     </button>
   )
 }

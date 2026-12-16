@@ -13,6 +13,7 @@ export interface FrameInput {
   leftPressed: boolean
   rightPressed: boolean
   attackPressed: boolean
+  attack: boolean
   ultPressed: boolean
   shield: boolean
   grabPressed: boolean
@@ -120,6 +121,7 @@ export class Controls {
       leftPressed: this.wasPressed('left') || stickLeft,
       rightPressed: this.wasPressed('right') || stickRight,
       attackPressed,
+      attack: this.held('attack') || t.attack,
       ultPressed: this.wasPressed('ult') || t.pressed.has('ult'),
       shield: this.held('shield') || t.shield,
       grabPressed: this.wasPressed('grab') || t.pressed.has('grab'),

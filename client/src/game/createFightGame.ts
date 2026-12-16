@@ -16,9 +16,9 @@ export function createWatchGame(parent: HTMLElement, options: WatchSceneOptions)
 
 function boot(parent: HTMLElement, scene: Phaser.Scene, hud: HudScene): Phaser.Game {
   if (IS_TOUCH) {
-    const long = Math.max(window.innerWidth, window.innerHeight)
-    const short = Math.min(window.innerWidth, window.innerHeight)
-    const aspect = long / short
+    const ratio = (w: number, h: number) => Math.max(w, h) / Math.max(1, Math.min(w, h))
+    const landscapeNow = window.innerWidth > window.innerHeight ? ratio(window.innerWidth, window.innerHeight) : 0
+    const aspect = Math.max(ratio(screen.width, screen.height), landscapeNow)
     VIEW.width = Math.round(Math.min(1720, Math.max(1280, 720 * aspect)))
     VIEW.height = Math.round(Math.min(960, Math.max(720, 1280 / aspect)))
   }

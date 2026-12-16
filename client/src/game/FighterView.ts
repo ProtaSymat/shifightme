@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser'
-import { AIR_DODGE, FIGHTER_STATS, GRAB, attackBox, heldPosition, hurtBox, moveSpec, type Box } from '../../../shared/fighters'
+import { AIR_DODGE, FIGHTER_STATS, GRAB, LEDGE, STRONG, attackBox, heldPosition, hurtBox, moveSpec, type Box } from '../../../shared/fighters'
 import { sfx } from '../audio/sfx'
 import { quality } from './quality'
 import { IS_TOUCH } from '../device'
@@ -391,6 +391,69 @@ export class FighterView {
       case 'crouch':
         expression = this.crouchPose(p, now)
         break
+      case 'ledge': {
+        expression = 'effort'
+        const sway = Math.sin(now / 260)
+        p.by = h * 0.02
+        p.rot = 0.06 + sway * 0.03
+        p.sy = 1.06
+        p.sx = 0.95
+        p.hands = [
+          { x: w / 2 + 4, y: -h / 2 + LEDGE.hangOffset - 6 },
+          { x: w / 2 + 16, y: -h / 2 + LEDGE.hangOffset - 4 },
+        ]
+        p.feet = [
+          { x: -w * 0.12 + sway * 4, y: h * 0.5, rot: 0.2 },
+          { x: w * 0.1 - sway * 4, y: h * 0.47, rot: -0.1 },
+        ]
+        break
+      }
+      case 'climb': {
+        expression = 'effort'
+        const u = Phaser.Math.Clamp(t / LEDGE.climbMs, 0, 1)
+        p.rot = 0.2 - 0.25 * u
+        p.sy = 0.92 + 0.08 * u
+        p.hands = [
+          { x: w * 0.42 - u * w * 0.5, y: h * 0.18 - u * h * 0.2 },
+          { x: w * 0.55 - u * w * 0.3, y: h * 0.12 - u * h * 0.2 },
+        ]
+        p.feet = [
+          { x: -w * 0.2, y: h * 0.42 - u * 0.1 * h },
+          { x: w * 0.28 * u, y: h * 0.18 + u * (h * 0.3 - 3) },
+        ]
+        break
+      }
+      case 'charge': {
+        expression = 'effort'
+        const k = Phaser.Math.Clamp(t / (STRONG.holdMs + STRONG.maxChargeMs), 0, 1)
+        const tremble = Math.sin(now / 24) * (0.6 + 2.4 * k)
+        p.bx = -w * 0.06 * k + tremble
+        p.rot = -0.1 - 0.16 * k
+        p.sy = 0.96 - 0.06 * k
+        p.sx = 1.03 + 0.05 * k
+        p.hands = [
+          { x: -w * 0.74, y: h * 0.02 },
+          { x: -w * 0.1 - w * 0.25 * k, y: -h * 0.18 },
+        ]
+        p.feet = [
+          { x: -w * 0.42, y: footY },
+          { x: w * 0.38, y: footY },
+        ]
+        p.flash = k * 0.35 * (0.5 + 0.5 * Math.sin(now / 55))
+        break
+      }
+      case 'strong':
+        expression = 'effort'
+        this.strongPose(p, t)
+        break
+      case 'strongUp':
+        expression = 'effort'
+        this.strongUpPose(p, t)
+        break
+      case 'strongDown':
+        expression = 'effort'
+        this.strongDownPose(p, t)
+        break
       case 'dodge':
         expression = this.dodgePose(p, t)
         break
@@ -474,6 +537,112 @@ export class FighterView {
       p.sx = 1.06
       p.smear = { from: chamber, to: p.feet[1], alpha: 0.9 * (1 - Phaser.Math.Clamp((u - 0.4) / 0.6, 0, 1)) }
     }
+  }
+
+  private strongPose(p: RigPose, t: number) {
+    const { w, h } = this
+    const range = FIGHTER_STATS[this.element].attack.range * STRONG.rangeFactor
+    const footY = h / 2 - 3
+    if (t < STRONG.startupMs) {
+      const k = t / STRONG.startupMs
+      p.rot = -0.26 * k
+      p.bx = -w * 0.08 * k
+      p.hands = [
+        { x: -w * 0.7, y: 0 },
+        { x: -w * 0.42 * k, y: -h * 0.2 },
+      ]
+      p.feet = [
+        { x: -w * 0.44, y: footY },
+        { x: w * 0.36, y: footY },
+      ]
+      return
+    }
+    const u = Phaser.Math.Clamp((t - STRONG.startupMs) / STRONG.activeMs, 0, 1)
+    const k = Phaser.Math.Easing.Cubic.Out(Math.min(1, u / 0.45))
+    const from: Limb = { x: -w * 0.42, y: -h * 0.2 }
+    const to: Limb = { x: w / 2 + range * 0.82, y: -h * 0.06 }
+    p.hands = [
+      { x: -w * 0.8, y: h * 0.06 },
+      { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k },
+    ]
+    p.feet = [
+      { x: -w * 0.5, y: footY, rot: 0.25 },
+      { x: w * 0.44, y: footY },
+    ]
+    p.rot = 0.22
+    p.bx = w * 0.14 * k
+    p.sx = 1.12
+    p.sy = 0.92
+    p.smear = { from, to: p.hands[1], alpha: 0.95 * (1 - Phaser.Math.Clamp((u - 0.5) / 0.5, 0, 1)) }
+  }
+
+  private strongUpPose(p: RigPose, t: number) {
+    const { w, h } = this
+    const range = FIGHTER_STATS[this.element].attack.range * STRONG.rangeFactor
+    const footY = h / 2 - 3
+    p.feet = [
+      { x: -w * 0.3, y: footY },
+      { x: w * 0.3, y: footY },
+    ]
+    if (t < STRONG.startupMs) {
+      const k = t / STRONG.startupMs
+      p.sy = 1 - 0.16 * k
+      p.sx = 1 + 0.1 * k
+      p.by += h * 0.08 * k
+      p.hands = [
+        { x: -w * 0.5, y: h * 0.2 },
+        { x: w * 0.4, y: h * 0.22 },
+      ]
+      return
+    }
+    const u = Phaser.Math.Clamp((t - STRONG.startupMs) / STRONG.activeMs, 0, 1)
+    const k = Phaser.Math.Easing.Cubic.Out(Math.min(1, u / 0.45))
+    const from: Limb = { x: w * 0.3, y: h * 0.1 }
+    const to: Limb = { x: w * 0.12, y: -h / 2 - range * 0.75 }
+    p.hands = [
+      { x: -w * 0.12, y: -h / 2 - range * 0.55 * k },
+      { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k },
+    ]
+    p.sy = 1.18
+    p.sx = 0.88
+    p.by -= h * 0.1 * k
+    p.feet = [
+      { x: -w * 0.18, y: footY - h * 0.06 * k, rot: 0.3 },
+      { x: w * 0.18, y: footY - h * 0.06 * k, rot: -0.3 },
+    ]
+    p.smear = { from, to: p.hands[1], alpha: 0.95 * (1 - Phaser.Math.Clamp((u - 0.5) / 0.5, 0, 1)) }
+  }
+
+  private strongDownPose(p: RigPose, t: number) {
+    const { w, h } = this
+    const range = FIGHTER_STATS[this.element].attack.range * STRONG.rangeFactor
+    const footY = h / 2 - 4
+    p.hands = [
+      { x: -w * 0.3, y: h * 0.3 },
+      { x: w * 0.3, y: h * 0.3 },
+    ]
+    if (t < STRONG.startupMs) {
+      const k = t / STRONG.startupMs
+      p.sy = 1 - 0.18 * k
+      p.by += h * 0.06 * k
+      p.feet = [
+        { x: -w * 0.2, y: footY },
+        { x: w * 0.2, y: footY },
+      ]
+      return
+    }
+    const u = Phaser.Math.Clamp((t - STRONG.startupMs) / STRONG.activeMs, 0, 1)
+    const k = Phaser.Math.Easing.Cubic.Out(Math.min(1, u / 0.45))
+    const reach = w / 2 + range * 0.75
+    p.sy = 0.8
+    p.sx = 1.16
+    p.by = h * 0.02
+    p.feet = [
+      { x: -w * 0.15 - (reach - w * 0.15) * k, y: footY, rot: 0.3 },
+      { x: w * 0.15 + (reach - w * 0.15) * k, y: footY, rot: -0.3 },
+    ]
+    const fade = 0.9 * (1 - Phaser.Math.Clamp((u - 0.5) / 0.5, 0, 1))
+    p.smear = { from: { x: w * 0.15, y: footY }, to: p.feet[1], alpha: fade }
   }
 
   private gripHands(p: RigPose, s: ViewState) {
@@ -757,14 +926,14 @@ export class FighterView {
     p.feet = [0, 1].map((i) => {
       const ph = this.walkPhase + i * Math.PI
       return {
-        x: Math.cos(ph) * w * 0.36 * k * forward + (i ? w * 0.05 : -w * 0.05),
+        x: -Math.cos(ph) * w * 0.36 * k * forward + (i ? w * 0.05 : -w * 0.05),
         y: footY - Math.max(0, Math.sin(ph)) * h * 0.2 * k,
         rot: -Math.sin(ph) * 0.35 * k,
       }
     }) as [Limb, Limb]
     p.hands = [0, 1].map((i) => {
       const ph = this.walkPhase + i * Math.PI
-      return { x: (i ? w * 0.5 : -w * 0.58) - Math.cos(ph) * w * 0.3 * k * forward, y: h * 0.02 - Math.abs(Math.sin(ph)) * 3 }
+      return { x: (i ? w * 0.5 : -w * 0.58) + Math.cos(ph) * w * 0.3 * k * forward, y: h * 0.02 - Math.abs(Math.sin(ph)) * 3 }
     }) as [Limb, Limb]
     p.by = -h * 0.1 - Math.abs(Math.sin(this.walkPhase)) * h * 0.07 * k
     p.rot = 0.15 * k * forward

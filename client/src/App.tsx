@@ -6,9 +6,12 @@ import { TournamentScreen, watcherNames } from './screens/tournament/TournamentS
 import { currentMatchView } from './screens/tournament/view'
 import { WatchScreen } from './screens/tournament/WatchScreen'
 import { SoundToggle } from './components/SoundToggle'
+import { LangPicker } from './components/LangPicker'
+import { useLang } from './i18n'
 import { useSoundtrack } from './audio/useSoundtrack'
 
 export function App() {
+  useLang()
   const room = useRoom()
   const [dismissed, setDismissed] = useState<string | null>(null)
   const tournament = room.tournament && room.playerId ? room.tournament : null
@@ -28,6 +31,7 @@ export function App() {
     onRematch: room.rematch,
     onLeave: room.leave,
     onAddBot: room.addBot,
+    onMap: room.setRoomMap,
   }
 
   let screen
@@ -66,6 +70,7 @@ export function App() {
         onAddBot={room.addTournamentBot}
         onKick={room.kick}
         onCapacity={room.setCapacity}
+        onMap={room.setTournamentMap}
         onWatch={room.watch}
         onStart={room.startTournament}
         onReset={room.resetTournament}
@@ -80,6 +85,7 @@ export function App() {
   return (
     <>
       {screen}
+      <LangPicker />
       <SoundToggle />
     </>
   )

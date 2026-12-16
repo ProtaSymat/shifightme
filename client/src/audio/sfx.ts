@@ -96,6 +96,38 @@ export const sfx = {
     tone(600, 0.7, { to: 2400, gain: 0.12, type: 'sawtooth', lowpass: 3000, attack: 0.02 })
   },
 
+  strongHit() {
+    if (!ready()) return
+    const t = now()
+    noise(0.12, { filter: 'highpass', freq: 1800, gain: 0.45 })
+    tone(140, 0.5, { to: 38, gain: 0.85, type: 'triangle' })
+    noise(0.45, { at: t + 0.02, filter: 'lowpass', freq: 1800, to: 100, gain: 0.55 })
+  },
+
+  finalHit() {
+    if (!ready()) return
+    const t = now()
+    noise(0.25, { filter: 'highpass', freq: 2500, gain: 0.35 })
+    tone(160, 1.2, { at: t + 0.02, to: 40, gain: 0.55, type: 'triangle' })
+    tone(hz(84), 1.1, { at: t + 0.04, gain: 0.05, type: 'sine', attack: 0.3 })
+  },
+
+  bigKo() {
+    if (!ready()) return
+    const t = now()
+    tone(70, 1.4, { to: 24, gain: 0.9 })
+    noise(1.4, { filter: 'lowpass', freq: 2400, to: 90, gain: 0.6 })
+    tone(hz(45), 0.35, { at: t + 0.32, gain: 0.5, type: 'square', lowpass: 900 })
+    noise(0.5, { at: t + 0.32, filter: 'lowpass', freq: 1600, to: 120, gain: 0.45 })
+  },
+
+  suddenDeath() {
+    if (!ready()) return
+    const t = now()
+    ;[0, 0.22, 0.44].forEach((d) => tone(hz(57), 0.18, { at: t + d, gain: 0.2, type: 'square', lowpass: 1800 }))
+    tone(hz(45), 1.0, { at: t + 0.66, gain: 0.32, type: 'sawtooth', lowpass: 1200 })
+  },
+
   gameSet() {
     if (!ready()) return
     const t = now()
@@ -213,6 +245,26 @@ export const sfx = {
     const t = now()
     ;[72, 76, 79, 84, 88].forEach((n, i) => tone(hz(n), 0.3, { at: t + i * 0.06, gain: 0.12, type: 'triangle' }))
     noise(0.4, { at: t + 0.1, filter: 'highpass', freq: 6000, gain: 0.08 })
+  },
+
+  drumroll(seconds: number) {
+    if (!ready()) return
+    const t = now()
+    const hits = Math.round(seconds * 22)
+    for (let i = 0; i < hits; i++) {
+      const k = i / hits
+      noise(0.05, { at: t + i / 22, filter: 'bandpass', freq: 900 + k * 500, q: 1.1, gain: 0.06 + k * 0.16 })
+      if (i % 2 === 0) tone(120 + k * 30, 0.06, { at: t + i / 22, to: 70, gain: 0.08 + k * 0.12 })
+    }
+  },
+
+  podiumReveal(place: number) {
+    if (!ready()) return
+    const t = now()
+    const chord = place === 3 ? [60, 64, 67] : place === 2 ? [62, 67, 71] : [64, 67, 72, 76]
+    chord.forEach((n) => tone(hz(n), 0.7, { at: t, gain: 0.1, type: 'square', lowpass: 2600 }))
+    tone(hz(chord[0] - 24), 0.8, { at: t, gain: 0.3, type: 'triangle' })
+    noise(place === 1 ? 1.2 : 0.6, { at: t, filter: 'highpass', freq: 4500, gain: place === 1 ? 0.22 : 0.14 })
   },
 
   victory() {

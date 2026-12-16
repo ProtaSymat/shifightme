@@ -1,0 +1,22 @@
+.fit {
+  position: relative;
+  overflow: hidden;
+}
+.fit-both {
+  flex: 1;
+  min-height: 0;
+}
+.fit-inner {
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  transform-origin: top center;
+}
+.fit-width > .fit-inner {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: max-content;
+  min-height: 0;
+}

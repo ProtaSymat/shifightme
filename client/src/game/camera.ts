@@ -1,6 +1,10 @@
 import * as Phaser from 'phaser'
 import { STAGE, STAGE_TOP, WORLD } from '../../../shared/arena'
+import { FINALE_SLOWMO } from '../../../shared/fighters'
 import { VIEW } from './view'
+
+export const SLOWMO_MS = FINALE_SLOWMO.ms
+export const SLOWMO_SCALE = FINALE_SLOWMO.scale
 
 const ZOOM_MIN = 0.74
 const ZOOM_MAX = 1.3

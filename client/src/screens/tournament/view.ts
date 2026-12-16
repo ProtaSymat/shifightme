@@ -1,13 +1,9 @@
 import type { BracketMatch, Stage } from '../../../../shared/protocol'
 import type { Slot } from '../../../../shared/rules'
 import type { ClientRoomState, ClientTournamentState } from '../../net/useRoom'
+import { labelMap } from '../../i18n'
 
-export const STAGE_LABEL: Record<Stage, string> = {
-  quart: 'Quart de finale',
-  demi: 'Demi-finale',
-  'petite-finale': 'Petite finale',
-  finale: 'Finale',
-}
+export const STAGE_LABEL: Record<Stage, string> = labelMap(['quart', 'demi', 'petite-finale', 'finale'] as const, (s) => `stage.${s}`)
 
 export interface MatchView {
   match: BracketMatch

@@ -5,6 +5,7 @@ export const touchInput = {
   y: 0,
   shield: false,
   special: false,
+  attack: false,
   specialGauge: 1,
   pressed: new Set<TouchButton>(),
 }
@@ -14,6 +15,7 @@ export function resetTouchInput() {
   touchInput.y = 0
   touchInput.shield = false
   touchInput.special = false
+  touchInput.attack = false
   touchInput.specialGauge = 1
   touchInput.pressed.clear()
 }
