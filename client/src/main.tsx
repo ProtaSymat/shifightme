@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Analytics } from '@vercel/analytics/react'
 import '@fontsource/chewy'
 import '@fontsource/patrick-hand'
 import '@fontsource/cabin-sketch/400.css'
@@ -15,5 +16,6 @@ if (IS_TOUCH) document.documentElement.classList.add('touch')
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    <Analytics />
   </StrictMode>,
 )
