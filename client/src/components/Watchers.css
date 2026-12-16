@@ -1,0 +1,14 @@
+.watchers {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-hand);
+  font-size: 0.85rem;
+  line-height: 1;
+  opacity: 0.55;
+  cursor: default;
+  user-select: none;
+}
+.watchers:hover {
+  opacity: 0.9;
+}

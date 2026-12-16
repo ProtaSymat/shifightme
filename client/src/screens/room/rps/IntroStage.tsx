@@ -1,15 +1,19 @@
 import { useEffect, useRef } from 'react'
-import { REVEAL_DURATION_MS, type Element } from '../../../../../shared/rules'
-import { loadFrames, REVEAL_FRAMES } from './handArt'
+import { REVEAL_DURATION_MS, type BotLevel, type Element } from '../../../../../shared/rules'
+import { Backdrop } from './Backdrop'
+import { loadFrames, REVEAL_FRAMES, robotFrame } from './handArt'
 import {
   NO_FX,
-  PIXEL_H,
+  fitCanvas,
+  ledLevel,
+  type CanvasSize,
   blendPose,
-  drawBackground,
   drawBurst,
   drawFx,
   drawHand,
+  drawSpeedLines,
   layoutFor,
+  paintBackdrop,
   revealPose,
   type Pose,
   type Side,
@@ -28,10 +32,14 @@ interface Props {
   mine: Element
   theirs: Element
   iWon: boolean
+  bots: Record<Side, BotLevel | null>
 }
 
-export function IntroStage({ mine, theirs, iWon }: Props) {
+export function IntroStage({ mine, theirs, iWon, bots }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const bgRef = useRef<HTMLDivElement>(null)
+  const botsRef = useRef(bots)
+  botsRef.current = bots
 
   useEffect(() => {
     const canvas = ref.current!
@@ -40,10 +48,9 @@ export function IntroStage({ mine, theirs, iWon }: Props) {
     const start = performance.now()
     let raf = 0
 
+    let size: CanvasSize = fitCanvas(canvas)
     const resize = () => {
-      const rect = canvas.getBoundingClientRect()
-      canvas.height = PIXEL_H
-      canvas.width = Math.max(1, Math.round((PIXEL_H * rect.width) / Math.max(1, rect.height)))
+      size = fitCanvas(canvas)
     }
     const observer = new ResizeObserver(resize)
     observer.observe(canvas)
@@ -56,17 +63,17 @@ export function IntroStage({ mine, theirs, iWon }: Props) {
 
     const frame = (now: number) => {
       const t = now - start
-      const w = canvas.width
-      const h = canvas.height
+      const { w, h } = size
       const layout = layoutFor(w, h)
       const spot = introSpot(w, h)
       const morph = (t - MORPH_AT) / MORPH_MS
       const fade = Math.min(1, Math.max(0, (t - MORPH_AT) / 400))
 
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.setTransform(size.scale, 0, 0, size.scale, 0, 0)
       ctx.imageSmoothingEnabled = true
       ctx.imageSmoothingQuality = 'high'
-      drawBackground(ctx, layout, { ...NO_FX, verdict: 1 - fade }, iWon ? 'win' : 'lose')
+      drawSpeedLines(ctx, layout, NO_FX)
+      paintBackdrop(bgRef.current, { ...NO_FX, verdict: 1 - fade }, iWon ? 'win' : 'lose')
 
       const order = iWon ? sides.slice().reverse() : sides
       for (const { side, choice, role } of order) {
@@ -83,7 +90,16 @@ export function IntroStage({ mine, theirs, iWon }: Props) {
           glow: 1,
           squash: 0,
         }
-        drawHand(ctx, frames[from.frame], layout, side, blendPose(from, to, morph))
+        const pose = blendPose(from, to, morph)
+        const level = botsRef.current[side]
+        drawHand(
+          ctx,
+          (level && robotFrame(pose.frame)) || frames[pose.frame],
+          layout,
+          side,
+          pose,
+          level === 'expert' ? ledLevel(now) : null,
+        )
       }
 
       ctx.fillStyle = `rgba(10,5,30,${0.35 * fade})`
@@ -105,5 +121,10 @@ export function IntroStage({ mine, theirs, iWon }: Props) {
     }
   }, [mine, theirs, iWon])
 
-  return <canvas ref={ref} className="rps-canvas" aria-hidden />
+  return (
+    <>
+      <Backdrop ref={bgRef} />
+      <canvas ref={ref} className="rps-canvas" aria-hidden />
+    </>
+  )
 }

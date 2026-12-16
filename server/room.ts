@@ -11,8 +11,11 @@ import {
   REVEAL_DURATION_MS,
   STAR,
   RPS_WINS_TO_TAKE_BONUS,
+  TOURNAMENT,
+  ELEMENTS,
   otherSlot,
   resolveRps,
+  type BotLevel,
   type Element,
   type Slot,
 } from '../shared/rules'
@@ -25,6 +28,7 @@ const PICKUPS = { medkit: MEDKIT, star: STAR } as const
 interface Player {
   slot: Slot
   name: string
+  bot: BotLevel | null
   token: string
   connected: boolean
   rpsWins: number
@@ -32,6 +36,7 @@ interface Player {
   fightReady: boolean
   wantsRematch: boolean
   lastKoAt: number
+  damage: number
 }
 
 export interface RoomHooks {
@@ -49,6 +54,10 @@ export const defaultHooks = (onChange: (room: Room) => void): RoomHooks => ({
   now: () => Date.now(),
 })
 
+export interface RoomOptions {
+  tournament?: boolean
+}
+
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
 
 export class Room {
@@ -63,10 +72,18 @@ export class Room {
   private cancelTimer: (() => void) | null = null
   private cancelPickup: Record<PickupKind, (() => void) | null> = { medkit: null, star: null }
   private pickupSeq = 0
+  private deadlineAt: number | null = null
+  private timeUp = false
+  readonly tournament: boolean
 
-  constructor(code: string, hooks: RoomHooks) {
+  constructor(code: string, hooks: RoomHooks, options: RoomOptions = {}) {
     this.code = code
     this.hooks = hooks
+    this.tournament = options.tournament ?? false
+  }
+
+  get currentWinner(): Slot | null {
+    return this.winner
   }
 
   get isEmptySeat(): boolean {
@@ -81,12 +98,13 @@ export class Room {
     return this.phase
   }
 
-  addPlayer(name: string): Result<{ slot: Slot; token: string }> {
+  addPlayer(name: string, bot: BotLevel | null = null): Result<{ slot: Slot; token: string }> {
     const slot = this.players.findIndex((p) => p === null)
     if (slot === -1) return { ok: false, error: 'La room est pleine.' }
     const player: Player = {
       slot: slot as Slot,
-      name: sanitizeName(name),
+      name: sanitizeName(name, bot ? 24 : 16),
+      bot,
       token: randomUUID(),
       connected: true,
       rpsWins: 0,
@@ -94,6 +112,7 @@ export class Room {
       fightReady: false,
       wantsRematch: false,
       lastKoAt: 0,
+      damage: 0,
     }
     this.players[slot] = player
     if (this.players.every((p) => p !== null)) this.startMatch()
@@ -110,9 +129,13 @@ export class Room {
   }
 
   setDisconnected(slot: Slot): void {
+    this.setConnected(slot, false)
+  }
+
+  setConnected(slot: Slot, connected: boolean): void {
     const player = this.players[slot]
-    if (!player) return
-    player.connected = false
+    if (!player || player.connected === connected) return
+    player.connected = connected
     this.changed()
   }
 
@@ -148,16 +171,14 @@ export class Room {
     if (!player) return { ok: false, error: 'Joueur inconnu.' }
     if (player.fightReady) return { ok: true }
     player.fightReady = true
-    if (this.players.every((p) => p?.fightReady)) {
-      this.setTimer(() => {
-        this.phase = 'fight'
-        this.schedulePickup('medkit', MEDKIT.firstDelayMs)
-        this.schedulePickup('star', STAR.firstDelayMs)
-        this.changed()
-      }, FIGHT_COUNTDOWN_MS)
-    }
+    if (this.players.every((p) => p?.fightReady)) this.startCountdown()
     this.changed()
     return { ok: true }
+  }
+
+  noteDamage(slot: Slot, damage: number): void {
+    const player = this.players[slot]
+    if (player && Number.isFinite(damage)) player.damage = damage
   }
 
   useUlt(slot: Slot): Result {
@@ -176,14 +197,7 @@ export class Room {
     player.lastKoAt = now
 
     this.fight.stocks[slot] = Math.max(0, this.fight.stocks[slot] - 1)
-    if (this.fight.stocks[slot] === 0) {
-      this.winner = otherSlot(slot)
-      this.stopPickups()
-      this.setTimer(() => {
-        this.phase = 'over'
-        this.changed()
-      }, GAME_END_DELAY_MS)
-    }
+    if (this.fight.stocks[slot] === 0) this.endFight(otherSlot(slot))
     this.changed()
   }
 
@@ -206,7 +220,7 @@ export class Room {
 
   requestRematch(slot: Slot): void {
     const player = this.players[slot]
-    if (this.phase !== 'over' || !player) return
+    if (this.phase !== 'over' || !player || this.tournament) return
     player.wantsRematch = true
     if (this.players.every((p) => p?.wantsRematch)) this.startMatch()
     this.changed()
@@ -219,6 +233,7 @@ export class Room {
       players.push({
         slot: p.slot,
         name: p.name,
+        bot: p.bot,
         connected: p.connected,
         rpsWins: p.rpsWins,
         hasChosen: p.choice !== null,
@@ -244,6 +259,9 @@ export class Room {
           }
         : null,
       winner: this.winner,
+      timeUp: this.timeUp,
+      msLeft: this.deadlineAt === null ? null : Math.max(0, this.deadlineAt - this.hooks.now()),
+      tournament: this.tournament,
     }
   }
 
@@ -254,7 +272,54 @@ export class Room {
 
   private startMatch(): void {
     this.resetMatch()
+    this.enterRps()
+  }
+
+  private enterRps(): void {
     this.phase = 'rps'
+    if (this.tournament) this.setTimer(() => this.autoChoose(), TOURNAMENT.rpsChoiceMs)
+  }
+
+  private autoChoose(): void {
+    if (this.phase !== 'rps') return
+    for (const p of this.players) if (p && !p.choice) p.choice = ELEMENTS[Math.floor(Math.random() * ELEMENTS.length)]
+    const [a, b] = this.players
+    if (a?.choice && b?.choice) this.revealRound(a.choice, b.choice)
+    this.changed()
+  }
+
+  private startCountdown(): void {
+    this.setTimer(() => {
+      this.phase = 'fight'
+      this.schedulePickup('medkit', MEDKIT.firstDelayMs)
+      this.schedulePickup('star', STAR.firstDelayMs)
+      if (this.tournament) this.setTimer(() => this.timeOut(), TOURNAMENT.fightMs)
+      this.changed()
+    }, FIGHT_COUNTDOWN_MS)
+    this.deadlineAt = null
+  }
+
+  private timeOut(): void {
+    if (this.phase !== 'fight' || !this.fight || this.winner !== null) return
+    const [a, b] = this.players
+    const stocks = this.fight.stocks
+    let winner: Slot
+    if (stocks[0] !== stocks[1]) winner = stocks[0] > stocks[1] ? 0 : 1
+    else if ((a?.damage ?? 0) !== (b?.damage ?? 0)) winner = (a?.damage ?? 0) < (b?.damage ?? 0) ? 0 : 1
+    else winner = this.fight.bonusSlot
+    this.timeUp = true
+    this.endFight(winner)
+    this.changed()
+  }
+
+  private endFight(winner: Slot): void {
+    this.winner = winner
+    this.stopPickups()
+    this.setTimer(() => {
+      this.phase = 'over'
+      this.changed()
+    }, GAME_END_DELAY_MS)
+    this.deadlineAt = null
   }
 
   private resetMatch(): void {
@@ -263,6 +328,7 @@ export class Room {
     this.history = []
     this.fight = null
     this.winner = null
+    this.timeUp = false
     for (const p of this.players) {
       if (!p) continue
       p.rpsWins = 0
@@ -270,6 +336,7 @@ export class Room {
       p.fightReady = false
       p.wantsRematch = false
       p.lastKoAt = 0
+      p.damage = 0
     }
   }
 
@@ -289,7 +356,7 @@ export class Room {
   private nextRound(): void {
     this.round += 1
     for (const p of this.players) if (p) p.choice = null
-    this.phase = 'rps'
+    this.enterRps()
     this.changed()
   }
 
@@ -307,6 +374,14 @@ export class Room {
     }
     for (const p of this.players) if (p) p.fightReady = false
     this.phase = 'fight-intro'
+    if (this.tournament) this.setTimer(() => this.autoReady(), TOURNAMENT.readyMs)
+    this.changed()
+  }
+
+  private autoReady(): void {
+    if (this.phase !== 'fight-intro') return
+    for (const p of this.players) if (p) p.fightReady = true
+    this.startCountdown()
     this.changed()
   }
 
@@ -352,8 +427,10 @@ export class Room {
 
   private setTimer(fn: () => void, ms: number): void {
     this.clearTimer()
+    this.deadlineAt = this.hooks.now() + ms
     this.cancelTimer = this.hooks.schedule(() => {
       this.cancelTimer = null
+      this.deadlineAt = null
       fn()
     }, ms)
   }
@@ -361,6 +438,7 @@ export class Room {
   private clearTimer(): void {
     this.cancelTimer?.()
     this.cancelTimer = null
+    this.deadlineAt = null
   }
 
   private changed(): void {
@@ -368,7 +446,7 @@ export class Room {
   }
 }
 
-function sanitizeName(name: string): string {
-  const clean = String(name ?? '').trim().slice(0, 16)
+function sanitizeName(name: string, max: number): string {
+  const clean = String(name ?? '').trim().slice(0, max)
   return clean || 'Anonyme'
 }

@@ -2,10 +2,19 @@ import * as Phaser from 'phaser'
 import { FightScene, type FightSceneOptions } from './FightScene'
 import { GRAVITY } from '../../../shared/fighters'
 import { HudScene } from './HudScene'
+import { WatchScene, type WatchSceneOptions } from './WatchScene'
 import { VIEW } from './view'
 import { IS_TOUCH } from '../device'
 
 export function createFightGame(parent: HTMLElement, options: FightSceneOptions): Phaser.Game {
+  return boot(parent, new FightScene(options), new HudScene())
+}
+
+export function createWatchGame(parent: HTMLElement, options: WatchSceneOptions): Phaser.Game {
+  return boot(parent, new WatchScene(options), new HudScene(true))
+}
+
+function boot(parent: HTMLElement, scene: Phaser.Scene, hud: HudScene): Phaser.Game {
   if (IS_TOUCH) {
     const long = Math.max(window.innerWidth, window.innerHeight)
     const short = Math.min(window.innerWidth, window.innerHeight)
@@ -33,6 +42,6 @@ export function createFightGame(parent: HTMLElement, options: FightSceneOptions)
       default: 'arcade',
       arcade: { gravity: { x: 0, y: GRAVITY }, debug: false },
     },
-    scene: [new FightScene(options), new HudScene()],
+    scene: [scene, hud],
   })
 }

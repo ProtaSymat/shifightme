@@ -11,6 +11,7 @@ import {
   isOutOfBounds,
 } from '../shared/arena'
 import {
+  AIR_DODGE,
   ATTACK_LUNGE,
   FIGHTER_STATS,
   GRAB,
@@ -43,8 +44,9 @@ import type {
   HitKind,
   RoomState,
   ServerToClientEvents,
+  TournamentState,
 } from '../shared/protocol'
-import { ELEMENTS, MEDKIT, STAR, otherSlot, type BotLevel, type Element, type Slot } from '../shared/rules'
+import { ELEMENTS, EMOTES, MEDKIT, STAR, otherSlot, type BotLevel, type Element, type Slot } from '../shared/rules'
 import {
   PEBBLE,
   PLANE,
@@ -79,6 +81,7 @@ interface Skill {
   mash: number
   attackCooldown: number
   smartThrows: boolean
+  punch: number
 }
 
 const SKILLS: Record<BotLevel, Skill> = {
@@ -97,6 +100,7 @@ const SKILLS: Record<BotLevel, Skill> = {
     mash: 1.15,
     attackCooldown: 2.2,
     smartThrows: false,
+    punch: 1,
   },
   expert: {
     reactMs: 110,
@@ -113,7 +117,26 @@ const SKILLS: Record<BotLevel, Skill> = {
     mash: 0.6,
     attackCooldown: 1.1,
     smartThrows: true,
+    punch: 1,
   },
+}
+
+const BOT_DUEL: Skill = {
+  reactMs: 60,
+  attack: 0.22,
+  ult: 0.06,
+  shield: 0.2,
+  airShield: true,
+  grab: 0.03,
+  shieldGrab: 0.4,
+  special: 0.05,
+  recover: 1,
+  dodgeTraps: true,
+  speed: 1,
+  mash: 0.4,
+  attackCooldown: 0.75,
+  smartThrows: true,
+  punch: 1.6,
 }
 
 type BotSocket = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -123,11 +146,16 @@ export interface BotOptions {
   code: string
   name?: string
   level?: BotLevel
+  token?: string
+  botKey?: string
 }
 
-export function startBot({ url, code, name = 'Bot', level = 'debutant' }: BotOptions): () => void {
+export function startBot({ url, code, name = 'Bot', level = 'debutant', token, botKey }: BotOptions): () => void {
   const socket: BotSocket = io(url, { transports: ['websocket'], reconnection: false })
-  let slot: Slot | null = null
+  let duelSlot: Slot | null = null
+  let playerId: string | null = null
+  let tournament: TournamentState | null = null
+  let roomCode: string | null = null
   let fight: BotFight | null = null
   let lastChoiceRound = 0
   let rematchAsked = false
@@ -141,16 +169,24 @@ export function startBot({ url, code, name = 'Bot', level = 'debutant' }: BotOpt
     timers.add(t)
   }
 
+  const cheer = setInterval(() => {
+    const me = tournament?.players.find((p) => p.id === playerId)
+    if (me?.watching === null || me?.watching === undefined || Math.random() > 0.12) return
+    socket.emit('watch:emote', { emote: EMOTES[Math.floor(Math.random() * EMOTES.length)] })
+  }, 2500)
+
   const stop = () => {
     fight?.stop()
     fight = null
+    clearInterval(cheer)
     timers.forEach(clearTimeout)
     socket.close()
   }
 
   socket.on('connect', () => {
-    socket.emit('room:join', { code, name }, (res) => {
-      if (res.ok) slot = res.slot
+    socket.emit('room:join', { code, name, token, botKey }, (res) => {
+      if (res.ok && res.kind === 'duel') duelSlot = res.slot
+      else if (res.ok) playerId = res.playerId
       else {
         console.warn(`[bot] impossible de rejoindre ${code} : ${res.error}`)
         stop()
@@ -158,34 +194,80 @@ export function startBot({ url, code, name = 'Bot', level = 'debutant' }: BotOpt
     })
   })
 
+  const versusBot = (state: RoomState, slot: Slot): boolean => {
+    if (!state.tournament) return false
+    const match = tournament?.matches.find((m) => m.roomCode === state.code)
+    const opponent = match?.players[otherSlot(slot)]
+    return !!tournament?.players.find((p) => p.id === opponent)?.bot
+  }
+
+  const slotIn = (state: RoomState): Slot | null => {
+    if (!state.tournament) return duelSlot
+    const match = tournament?.matches.find((m) => m.roomCode === state.code)
+    const index = playerId ? (match?.players.indexOf(playerId) ?? -1) : -1
+    return index === -1 ? null : (index as Slot)
+  }
+
+  let watchPlannedAt = 0
+
+  const planWatch = (state: TournamentState) => {
+    const me = state.players.find((p) => p.id === playerId)
+    if (!me || state.phase !== 'running') return
+    const live = state.matches.filter((m) => m.status === 'playing' && m.roomCode)
+    if (live.some((m) => m.players.includes(me.id))) return
+    if (me.watching !== null && live.some((m) => m.id === me.watching)) return
+    if (live.length === 0 || Date.now() - watchPlannedAt < 8000) return
+    watchPlannedAt = Date.now()
+    later(() => {
+      const fresh = tournament?.matches.filter((m) => m.status === 'playing' && !m.players.includes(me.id)) ?? []
+      const pick = fresh[Math.floor(Math.random() * fresh.length)]
+      if (pick) socket.emit('tournament:watch', { matchId: pick.id }, () => {})
+    }, 1500 + Math.random() * 4000)
+  }
+
+  socket.on('tournament:state', (state) => {
+    tournament = state
+    planWatch(state)
+  })
+
   socket.on('room:state', (state: RoomState) => {
+    const slot = slotIn(state)
     if (slot === null) return
-    if (state.players.length < 2 && state.phase === 'waiting') return stop()
+    if (!state.tournament && state.players.length < 2 && state.phase === 'waiting') return stop()
+    if (roomCode !== state.code) {
+      roomCode = state.code
+      lastChoiceRound = 0
+      readyAsked = false
+      rematchAsked = false
+      fight?.stop()
+      fight = null
+    }
 
     const me = state.players.find((p) => p.slot === slot)
+    const quick = versusBot(state, slot)
     if (state.phase === 'rps' && me && !me.hasChosen && lastChoiceRound !== state.round) {
       lastChoiceRound = state.round
       later(() => {
         const element = ELEMENTS[Math.floor(Math.random() * ELEMENTS.length)]
         socket.emit('rps:choose', { element }, () => {})
-      }, 500 + Math.random() * 1000)
+      }, quick ? 150 + Math.random() * 250 : 500 + Math.random() * 1000)
     }
 
     if (state.phase === 'fight-intro' && me && !me.fightReady && !readyAsked) {
       readyAsked = true
-      later(() => socket.emit('fight:ready', () => {}), 2000 + Math.random() * 1500)
+      later(() => socket.emit('fight:ready', () => {}), quick ? 300 + Math.random() * 300 : 2000 + Math.random() * 1500)
     }
     if (state.phase !== 'fight-intro') readyAsked = false
 
     if (state.phase === 'fight' && state.fight) {
-      if (!fight) fight = new BotFight(socket, slot, state, SKILLS[level])
+      if (!fight) fight = new BotFight(socket, slot, state, versusBot(state, slot) ? BOT_DUEL : SKILLS[level])
       else fight.updateState(state)
     } else if (fight) {
       fight.stop()
       fight = null
     }
 
-    if (state.phase === 'over' && !rematchAsked) {
+    if (state.phase === 'over' && !rematchAsked && !state.tournament) {
       rematchAsked = true
       later(() => socket.emit('match:rematch'), 2500)
     }
@@ -248,6 +330,8 @@ class BotFight {
   private gusts: BotGust[] = []
   private shield: number = SHIELD.max
   private shieldUntil = 0
+  private dodgeAt: number | null = null
+  private dodgeUsed = false
   private shieldStunUntil = 0
   private dizzyUntil = 0
   private grab: GrabState | null = null
@@ -342,6 +426,12 @@ class BotFight {
 
     const trapped = now < this.trappedUntil
     const stunned = now < this.hitstunUntil || now < this.dizzyUntil
+    if (this.dodgeAt !== null) {
+      const since = now - this.dodgeAt
+      if ((this.grounded && since > AIR_DODGE.landingMs) || since >= AIR_DODGE.durationMs + AIR_DODGE.endLagMs) this.dodgeAt = null
+    }
+    const dodging = this.dodgeAt !== null && now - this.dodgeAt < AIR_DODGE.durationMs
+    if (!this.grounded) this.shieldUntil = 0
     const shielding = this.isShielding(now)
     if (shielding) this.shield -= SHIELD.drainPerSec * dt
     else this.shield = Math.min(SHIELD.max, this.shield + SHIELD.regenPerSec * dt)
@@ -358,8 +448,11 @@ class BotFight {
       this.vx *= Math.pow(this.grounded ? 0.05 : 0.5, dtMs / 700)
     } else if (this.special) {
       this.updateSpecial(now, dtMs)
-    } else if (shielding && !this.grounded) {
-      this.vx = approach(this.vx, 0, (600 * dtMs) / 1000)
+    } else if (dodging) {
+      this.vx = approach(this.vx, 0, (1800 * dtMs) / 1000)
+      this.vy = approach(this.vy, 30, (2600 * dtMs) / 1000) - (GRAVITY + this.stats.gravityOffset) * dt
+    } else if (this.dodgeAt !== null) {
+      this.vx = approach(this.vx, 0, (300 * dtMs) / 1000)
     } else if (this.grab || shielding || (this.attack && this.grounded)) {
       this.vx = approach(this.vx, 0, ((this.attack ? 900 : 3000) * dtMs) / 1000)
     } else {
@@ -369,7 +462,10 @@ class BotFight {
     const planing = this.special?.kind === 'plane'
     if (this.ult?.kind !== 'dash' && !planing) this.vy += (GRAVITY + this.stats.gravityOffset) * dt
     this.moveAndCollide(dt, now < this.dropUntil)
-    if (this.grounded) this.airJumpsLeft = this.stats.airJumps
+    if (this.grounded) {
+      this.airJumpsLeft = this.stats.airJumps
+      this.dodgeUsed = false
+    }
     if (this.grounded && !planing) {
       this.planeUsed = false
       this.recovering = null
@@ -417,6 +513,13 @@ class BotFight {
 
   private raiseShield(now: number, ms: number) {
     if (this.attack || this.ult || this.grab || this.special || now < this.hitstunUntil || now < this.trappedUntil) return
+    if (!this.grounded) {
+      if (!this.dodgeUsed && this.dodgeAt === null && now >= this.dizzyUntil) {
+        this.dodgeAt = now
+        this.dodgeUsed = true
+      }
+      return
+    }
     if (now < this.dizzyUntil || this.shield < SHIELD.minToRaise + 10) return
     this.shieldUntil = Math.max(this.shieldUntil, now + ms)
   }
@@ -466,7 +569,7 @@ class BotFight {
         this.dropUntil = now + 250
       }
 
-      const canBeHit = opp.action !== 'invincible' && opp.action !== 'grabbed'
+      const canBeHit = opp.action !== 'invincible' && opp.action !== 'grabbed' && opp.action !== 'dodge'
       const close = Math.abs(dx) <= reach && Math.abs(dy) < 60
       const grabbable = opp.action !== 'invincible' && opp.action !== 'hitstun' && opp.grounded && this.grounded
       if (grabbable && Math.abs(dx) < this.stats.width / 2 + oppWidth / 2 + GRAB.range - 6 && Math.abs(dy) < 40) {
@@ -782,7 +885,7 @@ class BotFight {
     if (grab.phase === 'reach') {
       const t = now - grab.at
       const active = t >= GRAB.startupMs && t < GRAB.startupMs + GRAB.activeMs
-      const grabbable = opp && !['dead', 'invincible', 'grabbed', 'hitstun'].includes(opp.action) && opp.grounded
+      const grabbable = opp && !['dead', 'invincible', 'grabbed', 'hitstun', 'ult', 'dodge'].includes(opp.action) && opp.grounded
       if (active && opp && grabbable && boxesOverlap(grabBox(this.element, this.x, this.y, this.facing), hurtBox(this.opponentElement, opp.x, opp.y))) {
         this.grab = { phase: 'hold', since: now, pummels: Math.floor(Math.random() * 3), nextAt: now + 300, pummelAt: -1e9 }
         this.vx = 0
@@ -832,7 +935,14 @@ class BotFight {
       if (this.grabbed) this.breakFree(now, false)
       return
     }
-    if (this.deadUntil !== null || now < this.invincibleUntil || now < this.grabImmuneUntil || this.grab?.phase === 'hold' || this.grab?.phase === 'windup') {
+    if (
+      this.deadUntil !== null ||
+      now < this.invincibleUntil ||
+      now < this.grabImmuneUntil ||
+      this.grab?.phase === 'hold' ||
+      this.grab?.phase === 'windup' ||
+      this.ult
+    ) {
       this.socket.emit('fight:grab', { type: 'release' })
       return
     }
@@ -946,7 +1056,7 @@ class BotFight {
 
   private canHitOpponent() {
     const action = this.opponent?.action
-    return action !== undefined && action !== 'dead' && action !== 'invincible'
+    return action !== undefined && action !== 'dead' && action !== 'invincible' && action !== 'dodge'
   }
 
   private touches(box: Box) {
@@ -955,7 +1065,8 @@ class BotFight {
   }
 
   private sendHit(damage: number, power: number, dirX: number, dirY: number, kind: HitKind) {
-    this.socket.emit('fight:hit', { damage, power, dirX, dirY, kind })
+    const k = this.skill.punch
+    this.socket.emit('fight:hit', { damage: damage * k, power: power * k, dirX, dirY, kind })
     if (kind === 'throw' || kind === 'pummel') return
     if (kind === 'trap' || (kind === 'special' && this.element === 'pierre')) return
     const shielded = this.opponent?.action === 'shield'
@@ -969,6 +1080,14 @@ class BotFight {
 
   private applyHit(hit: HitEvent, now: number) {
     if (this.deadUntil !== null || now < this.invincibleUntil) return
+    if (this.dodgeAt !== null) {
+      const since = now - this.dodgeAt
+      if (since >= AIR_DODGE.intangibleFromMs && since < AIR_DODGE.intangibleToMs) return
+    }
+    if (this.ult && hit.kind !== 'throw') {
+      this.damage += hit.damage
+      return
+    }
     if (hit.kind === 'trap' && !this.isShielding(now)) {
       if (this.grabbed || now < this.trapImmuneUntil) return
       this.damage += hit.damage
@@ -1014,6 +1133,8 @@ class BotFight {
     this.ult = null
     this.attack = null
     this.shieldUntil = 0
+    this.dodgeAt = null
+    this.dodgeUsed = false
     this.dizzyUntil = 0
     const stop = hitstopMs(hit.damage)
     this.freeze(now, stop)
@@ -1056,6 +1177,7 @@ class BotFight {
     else if (now < this.hitstunUntil) action = 'hitstun'
     else if (now < this.dizzyUntil) action = 'dizzy'
     else if (now < this.trappedUntil) action = 'trapped'
+    else if (this.dodgeAt !== null && now - this.dodgeAt < AIR_DODGE.durationMs) action = 'dodge'
     else if (this.ult) action = 'ult'
     else if (this.special?.kind === 'plane') action = 'plane'
     else if (this.special) action = 'special'

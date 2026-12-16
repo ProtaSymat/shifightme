@@ -1,7 +1,72 @@
 import type { Element } from '../../../../../shared/rules'
-import { ANCHOR, ARM_ANGLE, ELBOW, FIST_H, FIST_REACH, REVEAL_FRAMES, type FrameName } from './handArt'
+import { ANCHOR, ARM_ANGLE, ELBOW, FIST_H, FIST_REACH, LED_SPOT, REVEAL_FRAMES, type FrameName } from './handArt'
 
 export const PIXEL_H = 300
+const MAX_SCALE = 4
+
+export interface CanvasSize {
+  w: number
+  h: number
+  scale: number
+}
+
+export function fitCanvas(canvas: HTMLCanvasElement): CanvasSize {
+  const rect = canvas.getBoundingClientRect()
+  const height = Math.max(1, rect.height)
+  const scale = Math.min(MAX_SCALE, Math.max(1, (height * (window.devicePixelRatio || 1)) / PIXEL_H))
+  const w = Math.max(1, (PIXEL_H * rect.width) / height)
+  const pw = Math.round(w * scale)
+  const ph = Math.round(PIXEL_H * scale)
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw
+    canvas.height = ph
+  }
+  return { w, h: PIXEL_H, scale }
+}
+
+export function ledLevel(now: number) {
+  const phase = (now % 1100) / 1100
+  if (phase < 0.08) return phase / 0.08
+  if (phase < 0.5) return 1
+  if (phase < 0.6) return 1 - (phase - 0.5) / 0.1
+  return 0
+}
+
+function drawLed(ctx: CanvasRenderingContext2D, level: number) {
+  const x = LED_SPOT.x - ANCHOR.x
+  const y = LED_SPOT.y - ANCHOR.y
+  const well = ctx.createRadialGradient(x, y, 4, x, y, 11)
+  well.addColorStop(0, '#0d0f13')
+  well.addColorStop(0.7, '#2a2f36')
+  well.addColorStop(1, 'rgba(255,255,255,0.45)')
+  ctx.fillStyle = well
+  ctx.beginPath()
+  ctx.arc(x, y, 11, 0, Math.PI * 2)
+  ctx.fill()
+  const dome = ctx.createRadialGradient(x - 2.2, y - 2.6, 0.5, x, y, 7.5)
+  dome.addColorStop(0, `rgb(255,${150 + 90 * level},${150 + 90 * level})`)
+  dome.addColorStop(0.35, `rgb(${120 + 135 * level},${10 + 30 * level},${14 + 30 * level})`)
+  dome.addColorStop(1, `rgb(${40 + 60 * level},4,6)`)
+  ctx.fillStyle = dome
+  ctx.beginPath()
+  ctx.arc(x, y, 7.5, 0, Math.PI * 2)
+  ctx.fill()
+  if (level > 0.02) {
+    const prev = ctx.globalCompositeOperation
+    ctx.globalCompositeOperation = 'lighter'
+    const glow = ctx.createRadialGradient(x, y, 2, x, y, 34)
+    glow.addColorStop(0, `rgba(255,60,50,${0.75 * level})`)
+    glow.addColorStop(0.4, `rgba(255,30,30,${0.25 * level})`)
+    glow.addColorStop(1, 'rgba(255,0,0,0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(x - 34, y - 34, 68, 68)
+    ctx.globalCompositeOperation = prev
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'
+  ctx.beginPath()
+  ctx.arc(x - 2.4, y - 2.8, 1.6, 0, Math.PI * 2)
+  ctx.fill()
+}
 
 export type Outcome = 'win' | 'lose' | 'draw'
 export type Side = 'me' | 'opponent'
@@ -173,19 +238,6 @@ export type { Fx }
 
 export const NO_FX: Fx = { flash: 0, shakeX: 0, shakeY: 0, ring: -1, sparks: -1, speed: 0, verdict: 0 }
 
-const BOLT: [number, number][] = [
-  [0.55, 0],
-  [0.44, 0.19],
-  [0.53, 0.16],
-  [0.45, 0.46],
-  [0.56, 0.41],
-  [0.48, 0.79],
-  [0.58, 0.74],
-  [0.52, 1],
-]
-const BLUE = '#3d35e6'
-const RED = '#cc1a45'
-
 const SPARKS = Array.from({ length: 26 }, (_, i) => {
   const r = Math.sin(i * 91.7) * 0.5 + 0.5
   return { angle: (i / 26) * Math.PI * 2 + r * 0.4, speed: 0.55 + r * 0.6, len: 6 + r * 12 }
@@ -206,63 +258,27 @@ export function layoutFor(w: number, h: number): Layout {
   return { w, h, k, ax: w / 2 - gap - FIST_REACH * k, ay: h * 0.52 }
 }
 
-export function drawBackground(ctx: CanvasRenderingContext2D, l: Layout, fx: Fx, outcome: Outcome | null) {
+export function paintBackdrop(el: HTMLElement | null, fx: Fx, outcome: Outcome | null) {
+  if (!el) return
+  const dim = outcome && outcome !== 'draw' ? 0.38 * fx.verdict : 0
+  el.style.setProperty('--dim-me', String(outcome === 'lose' ? dim : 0))
+  el.style.setProperty('--dim-opponent', String(outcome === 'win' ? dim : 0))
+}
+
+export function drawSpeedLines(ctx: CanvasRenderingContext2D, l: Layout, fx: Fx) {
   const { w, h } = l
-  const half = (side: Side) => {
-    const edge = side === 'me' ? -20 : w + 20
+  ctx.clearRect(-40, -40, w + 80, h + 80)
+  if (fx.speed <= 0) return
+  ctx.strokeStyle = `rgba(255,255,255,${0.35 * fx.speed})`
+  ctx.lineWidth = 1.5
+  for (let i = 0; i < 14; i++) {
+    const y = ((i * 37) % 100) / 100
+    const len = (0.15 + ((i * 13) % 7) / 20) * w * fx.speed
+    const x = i % 2 ? w * 0.08 : w * 0.92 - len
     ctx.beginPath()
-    ctx.moveTo(edge, -20)
-    for (const [x, y] of BOLT) ctx.lineTo(x * w, y * h)
-    ctx.lineTo(edge, h + 20)
-    ctx.closePath()
-  }
-  ctx.fillStyle = RED
-  ctx.fillRect(-20, -20, w + 40, h + 40)
-  ctx.fillStyle = BLUE
-  half('me')
-  ctx.fill()
-
-  for (const [cx, side] of [
-    [0.25, 'me'],
-    [0.75, 'opponent'],
-  ] as const) {
-    const g = ctx.createRadialGradient(cx * w, h * 0.45, 0, cx * w, h * 0.45, h * 0.75)
-    g.addColorStop(0, 'rgba(255,255,255,0.16)')
-    g.addColorStop(1, 'rgba(255,255,255,0)')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, w, h)
-    if (outcome && outcome !== 'draw' && fx.verdict > 0) {
-      const losing = (outcome === 'win') === (side === 'opponent')
-      if (losing) {
-        ctx.fillStyle = `rgba(10,5,30,${0.35 * fx.verdict})`
-        half(side)
-        ctx.fill()
-      }
-    }
-  }
-
-  ctx.lineJoin = 'round'
-  ctx.beginPath()
-  BOLT.forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h)))
-  ctx.strokeStyle = '#1b1530'
-  ctx.lineWidth = 6
-  ctx.stroke()
-  ctx.strokeStyle = fx.flash > 0.2 ? '#ffffff' : '#ffe259'
-  ctx.lineWidth = 2.5
-  ctx.stroke()
-
-  if (fx.speed > 0) {
-    ctx.strokeStyle = `rgba(255,255,255,${0.35 * fx.speed})`
-    ctx.lineWidth = 1.5
-    for (let i = 0; i < 14; i++) {
-      const y = ((i * 37) % 100) / 100
-      const len = (0.15 + ((i * 13) % 7) / 20) * w * fx.speed
-      const x = i % 2 ? w * 0.08 : w * 0.92 - len
-      ctx.beginPath()
-      ctx.moveTo(x, y * h)
-      ctx.lineTo(x + len, y * h)
-      ctx.stroke()
-    }
+    ctx.moveTo(x, y * h)
+    ctx.lineTo(x + len, y * h)
+    ctx.stroke()
   }
 }
 
@@ -270,12 +286,14 @@ const tint = document.createElement('canvas')
 
 export function drawHand(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  img: HTMLImageElement | HTMLCanvasElement,
   l: Layout,
   side: Side,
   pose: Pose,
+  led: number | null = null,
 ) {
-  if (!img.complete || !img.naturalWidth || pose.alpha <= 0.01) return
+  if (img instanceof HTMLImageElement && (!img.complete || !img.naturalWidth)) return
+  if (pose.alpha <= 0.01) return
   const k = l.k * pose.scale
   const px = l.ax + Math.cos(ARM_ANGLE) * ELBOW * l.k
   const py = l.ay + Math.sin(ARM_ANGLE) * ELBOW * l.k
@@ -288,8 +306,8 @@ export function drawHand(
 
   let source: CanvasImageSource = img
   if (pose.dim > 0.01) {
-    tint.width = img.naturalWidth
-    tint.height = img.naturalHeight
+    tint.width = img.width
+    tint.height = img.height
     const t = tint.getContext('2d')!
     t.globalCompositeOperation = 'source-over'
     t.drawImage(img, 0, 0)
@@ -309,6 +327,7 @@ export function drawHand(
   ctx.rotate(pose.angle)
   ctx.scale(k * (1 + pose.squash * 0.6), k * (1 - pose.squash))
   ctx.drawImage(source, -ANCHOR.x, -ANCHOR.y)
+  if (led !== null) drawLed(ctx, led * (1 - pose.dim))
   if (pose.glow > 0.01) {
     ctx.globalCompositeOperation = 'lighter'
     ctx.globalAlpha = pose.alpha * Math.min(1, pose.glow) * 0.35
@@ -355,12 +374,6 @@ export function drawFx(ctx: CanvasRenderingContext2D, l: Layout, fx: Fx) {
       ctx.stroke()
     }
   }
-
-  const v = ctx.createRadialGradient(cx, h / 2, h * 0.35, cx, h / 2, Math.max(w, h) * 0.75)
-  v.addColorStop(0, 'rgba(8,4,20,0)')
-  v.addColorStop(1, 'rgba(8,4,20,0.6)')
-  ctx.fillStyle = v
-  ctx.fillRect(-20, -20, w + 40, h + 40)
 
   if (fx.flash > 0.01) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`

@@ -1,4 +1,4 @@
-import type { BotLevel, Element, Slot } from './rules'
+import type { BotLevel, Element, Emote, Slot } from './rules'
 
 export type Phase =
   | 'waiting'
@@ -11,6 +11,7 @@ export type Phase =
 export interface PublicPlayer {
   slot: Slot
   name: string
+  bot: BotLevel | null
   connected: boolean
   rpsWins: number
   hasChosen: boolean
@@ -49,6 +50,52 @@ export interface RoomState {
   history: RoundResult[]
   fight: FightState | null
   winner: Slot | null
+  timeUp: boolean
+  msLeft: number | null
+  tournament: boolean
+}
+
+export type TournamentPhase = 'lobby' | 'running' | 'done'
+export type Stage = 'quart' | 'demi' | 'petite-finale' | 'finale'
+export type MatchStatus = 'waiting' | 'ready' | 'playing' | 'done'
+
+export interface TournamentPlayer {
+  id: string
+  name: string
+  connected: boolean
+  bot: boolean
+  out: boolean
+  watching: number | null
+}
+
+export interface MatchLive {
+  phase: Phase
+  rpsWins: [number, number]
+  stocks: [number, number] | null
+}
+
+export interface BracketMatch {
+  id: number
+  stage: Stage
+  players: [string | null, string | null]
+  status: MatchStatus
+  winner: string | null
+  bye: boolean
+  forfeit: boolean
+  timeUp: boolean
+  roomCode: string | null
+  msToStart: number | null
+  live: MatchLive | null
+}
+
+export interface TournamentState {
+  code: string
+  phase: TournamentPhase
+  hostId: string
+  capacity: number
+  players: TournamentPlayer[]
+  matches: BracketMatch[]
+  podium: string[]
 }
 
 export type FighterAction =
@@ -70,6 +117,8 @@ export type FighterAction =
   | 'special'
   | 'plane'
   | 'trapped'
+  | 'crouch'
+  | 'dodge'
 
 export type PropKind = 'pebble' | 'rock' | 'trap'
 
@@ -113,15 +162,15 @@ export interface GrabEvent {
 
 export type Ack<T = object> = (res: ({ ok: true } & T) | { ok: false; error: string }) => void
 
-export interface JoinedRoom {
-  code: string
-  slot: Slot
-  token: string
-}
+export type JoinedRoom =
+  | { kind: 'duel'; code: string; slot: Slot; token: string }
+  | { kind: 'tournament'; code: string; playerId: string; token: string }
+
+export type RoomMode = 'duel' | 'tournament'
 
 export interface ClientToServerEvents {
-  'room:create': (payload: { name: string }, ack: Ack<JoinedRoom>) => void
-  'room:join': (payload: { code: string; name: string; token?: string }, ack: Ack<JoinedRoom>) => void
+  'room:create': (payload: { name: string; mode?: RoomMode }, ack: Ack<JoinedRoom>) => void
+  'room:join': (payload: { code: string; name: string; token?: string; botKey?: string }, ack: Ack<JoinedRoom>) => void
   'room:leave': () => void
   'room:add-bot': (payload: { level: BotLevel }, ack: Ack) => void
   'rps:choose': (payload: { element: Element }, ack: Ack) => void
@@ -134,10 +183,21 @@ export interface ClientToServerEvents {
   'fight:medkit': (payload: { id: number }, ack: Ack) => void
   'fight:star': (payload: { id: number }, ack: Ack) => void
   'match:rematch': () => void
+  'tournament:add-bot': (payload: { level: BotLevel }, ack: Ack) => void
+  'tournament:start': (ack: Ack) => void
+  'tournament:kick': (payload: { playerId: string }, ack: Ack) => void
+  'tournament:capacity': (payload: { size: number }, ack: Ack) => void
+  'tournament:watch': (payload: { matchId: number | null }, ack: Ack) => void
+  'watch:emote': (payload: { emote: Emote }) => void
+  'tournament:reset': (ack: Ack) => void
 }
 
 export interface ServerToClientEvents {
   'room:state': (state: RoomState) => void
+  'tournament:state': (state: TournamentState) => void
+  'tournament:kicked': () => void
+  'watch:snapshot': (payload: { slot: Slot; snapshot: FighterSnapshot }) => void
+  'watch:emote': (payload: { emote: Emote; name: string }) => void
   'fight:snapshot': (snapshot: FighterSnapshot) => void
   'fight:hit': (hit: HitEvent) => void
   'fight:grab': (event: GrabEvent) => void

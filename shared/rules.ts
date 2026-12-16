@@ -51,6 +51,45 @@ export const STAR = {
   maxUlts: 3,
 }
 
+export const TOURNAMENT = {
+  minPlayers: 3,
+  maxPlayers: 8,
+  breakMs: 12000,
+  rpsChoiceMs: 15000,
+  readyMs: 20000,
+  fightMs: 180000,
+  roomCleanupMs: 30000,
+}
+
+export const EMOTES = ['😮', '👍', '👎', '❤️', '😂'] as const
+export type Emote = (typeof EMOTES)[number]
+export const EMOTE_COOLDOWN_MS = 350
+
+export function isEmote(value: unknown): value is Emote {
+  return EMOTES.includes(value as Emote)
+}
+
+export const PENCIL_CASE = [
+  'Gomme',
+  'Taille-crayon',
+  'Règle',
+  'Compas',
+  'Équerre',
+  'Rapporteur',
+  'Trombone',
+  'Surligneur',
+  'Feutre',
+  'Stylo plume',
+  'Effaceur',
+  'Bâton de colle',
+  'Correcteur',
+  'Crayon de bois',
+  'Stylo 4 couleurs',
+  'Punaise',
+  'Cartouche',
+  'Craie',
+] as const
+
 export type BotLevel = 'debutant' | 'expert'
 
 export function isBotLevel(value: unknown): value is BotLevel {

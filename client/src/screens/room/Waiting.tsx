@@ -11,7 +11,6 @@ interface Props {
 }
 
 export function Waiting({ code, me, onAddBot }: Props) {
-  const link = `${location.origin}${location.pathname}?room=${code}`
   const dots = '.'.repeat((useTicker(400) % 3) + 1)
 
   return (
@@ -24,21 +23,7 @@ export function Waiting({ code, me, onAddBot }: Props) {
             On attend un camarade<span className="dots">{dots}</span>
           </p>
           <p className="chalk-small">Donne-lui le code, ou envoie-lui le lien :</p>
-          <div className="link-row">
-            <code>{link}</code>
-            {IS_TOUCH && navigator.share ? (
-              <button
-                className="btn btn-small"
-                onClick={() => navigator.share({ title: 'Chifoumi', text: `Viens te battre ! Salle ${code}`, url: link }).catch(() => {})}
-              >
-                Partager le lien
-              </button>
-            ) : (
-              <button className="btn btn-small" onClick={() => navigator.clipboard?.writeText(link)}>
-                Copier le lien
-              </button>
-            )}
-          </div>
+          <InviteLink code={code} text={`Viens te battre ! Salle ${code}`} />
         </div>
       </Chalkboard>
 
@@ -61,5 +46,23 @@ export function Waiting({ code, me, onAddBot }: Props) {
         </SchoolDesk>
       </div>
     </>
+  )
+}
+
+export function InviteLink({ code, text }: { code: string; text: string }) {
+  const link = `${location.origin}${location.pathname}?room=${code}`
+  return (
+    <div className="link-row">
+      <code>{link}</code>
+      {IS_TOUCH && navigator.share ? (
+        <button className="btn btn-small" onClick={() => navigator.share({ title: 'Chifoumi', text, url: link }).catch(() => {})}>
+          Partager le lien
+        </button>
+      ) : (
+        <button className="btn btn-small" onClick={() => navigator.clipboard?.writeText(link)}>
+          Copier le lien
+        </button>
+      )}
+    </div>
   )
 }

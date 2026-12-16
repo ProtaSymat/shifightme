@@ -355,3 +355,31 @@ input {
 .touch input {
   touch-action: manipulation;
 }
+
+.fight-clock {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 1;
+  min-width: 84px;
+  padding: 4px 12px;
+  font-family: var(--font-title);
+  font-size: 1.6rem;
+  text-align: center;
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--wobbly);
+  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.fight-clock.urgent {
+  color: #fff;
+  background: var(--red-pen);
+  animation: clock-pulse 1s ease-in-out infinite;
+}
+@keyframes clock-pulse {
+  50% {
+    scale: 1.08;
+  }
+}

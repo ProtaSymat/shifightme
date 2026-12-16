@@ -18,3 +18,9 @@ export function useTicker(stepMs: number) {
   }, [stepMs])
   return tick
 }
+
+export function useCountdown(deadlineAt: number | null): number | null {
+  useTicker(250)
+  if (deadlineAt === null) return null
+  return Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000))
+}

@@ -35,6 +35,18 @@ export interface Indicator {
 }
 
 const PANEL_TOUCH_SCALE = 0.8
+const NAME_MAX_W = PANEL_W - 124 - 74
+
+function fitText(text: Phaser.GameObjects.Text, maxWidth: number, minScale: number) {
+  if (text.width <= maxWidth) return
+  const scale = Math.max(minScale, maxWidth / text.width)
+  text.setScale(scale)
+  let value = text.text
+  while (text.width * scale > maxWidth && value.length > 4) {
+    value = value.slice(0, -1)
+    text.setText(`${value.trimEnd()}…`)
+  }
+}
 
 export class HudScene extends Phaser.Scene {
   private panels: Panel[] = []
@@ -42,12 +54,12 @@ export class HudScene extends Phaser.Scene {
   private hint!: Phaser.GameObjects.Text
   private built = false
 
-  constructor() {
+  constructor(private readonly spectator = false) {
     super({ key: 'hud', active: true })
   }
 
   create() {
-    if (IS_TOUCH) {
+    if (IS_TOUCH || this.spectator) {
       ;(this.scene.get('fight') as Phaser.Scene).events.emit('hud-ready', this)
       return
     }
@@ -55,7 +67,7 @@ export class HudScene extends Phaser.Scene {
       .text(
         VIEW.width / 2,
         12,
-        '← → bouger · ↑/Espace sauter · ↓ descendre · J coup (↑J haut, ↓J bas) · I spécial · K ult · L bouclier · U attraper',
+        '← → bouger · ↑/Espace sauter · ↓ s’accroupir / descendre · J coup (↑J haut, ↓J bas) · I spécial · K ult · L bouclier · U attraper',
         { fontFamily: HAND, fontSize: '17px', color: '#1f3f9a', backgroundColor: 'rgba(253,251,244,0.85)', padding: { x: 10, y: 3 } },
       )
       .setOrigin(0.5, 0)
@@ -74,12 +86,12 @@ export class HudScene extends Phaser.Scene {
       const x = VIEW.width / 2 + (i === 0 ? -PANEL_W * k - 30 * k : 30 * k)
       const y = VIEW.height - (PANEL_H + 14) * k
       const player = players.find((p) => p.slot === slot)
-      this.panels[slot] = this.buildPanel(x, y, fight.elements[slot], player?.name ?? '?', mine, slot === fight.bonusSlot)
+      this.panels[slot] = this.buildPanel(x, y, fight.elements[slot], player?.name ?? '?', mine, slot === fight.bonusSlot, mine && !this.spectator)
       this.indicators[slot] = this.buildIndicator(fight.elements[slot], mine)
     })
   }
 
-  private buildPanel(x: number, y: number, element: Element, name: string, mine: boolean, bonus: boolean): Panel {
+  private buildPanel(x: number, y: number, element: Element, name: string, mine: boolean, bonus: boolean, controlled: boolean): Panel {
     const color = mine ? SIDE_COLOR.me : SIDE_COLOR.them
     const root = this.add.container(x, y).setDepth(20)
     const g = this.add.graphics()
@@ -97,12 +109,13 @@ export class HudScene extends Phaser.Scene {
     const portrait = this.add.image(56, 58, key).setDisplaySize(96, 96)
 
     const label = this.add
-      .text(124, 6, name.length > 11 ? `${name.slice(0, 10)}…` : name, {
+      .text(124, 6, name, {
         fontFamily: HAND,
         fontSize: '22px',
         color: mine ? SIDE_CSS.me : SIDE_CSS.them,
       })
       .setOrigin(0, 0)
+    fitText(label, NAME_MAX_W, 0.62)
     const pct = this.add
       .text(PANEL_W - 14, PANEL_H - 2, '%', { fontFamily: CHEWY, fontSize: '40px', color: '#ffffff', stroke: INK_CSS, strokeThickness: 8 })
       .setOrigin(1, 1)
@@ -136,9 +149,9 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setVisible(false)
     items.push(badge, ultLabel, ...stars, ultEmpty)
-    const gauge = mine ? this.add.graphics() : undefined
+    const gauge = controlled ? this.add.graphics() : undefined
     if (gauge) items.splice(items.indexOf(portrait) + 1, 0, gauge)
-    if (mine && !IS_TOUCH) {
+    if (controlled && !IS_TOUCH) {
       items.push(
         this.add
           .text(196, -27, 'K', { fontFamily: CHEWY, fontSize: '18px', color: INK_CSS, backgroundColor: '#fffdf5', padding: { x: 6, y: 1 } })

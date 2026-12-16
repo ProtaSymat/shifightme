@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser'
-import { FIGHTER_STATS, GRAB, attackBox, heldPosition, hurtBox, moveSpec, type Box } from '../../../shared/fighters'
+import { AIR_DODGE, FIGHTER_STATS, GRAB, attackBox, heldPosition, hurtBox, moveSpec, type Box } from '../../../shared/fighters'
 import { sfx } from '../audio/sfx'
 import { quality } from './quality'
 import { IS_TOUCH } from '../device'
@@ -7,7 +7,7 @@ import type { FighterAction } from '../../../shared/protocol'
 import type { Element } from '../../../shared/rules'
 import { drawClampedTrap, drawHeldRock, drawPaperPlane, drawRig, rigLook, type Expression, type Limb, type RigPose } from '../art/fighterRig'
 import { ROCK } from '../../../shared/specials'
-import { dust } from './effects'
+import { dust, ring } from './effects'
 
 import { SIDE_COLOR, SIDE_CSS } from './colors'
 
@@ -72,6 +72,8 @@ export class FighterView {
   private wasHolding = false
   private downAir = false
   private downAt = -1
+  private dodgeAt = -1
+  private dodgeSpin = 0
   private releasedAt = -1e9
 
   constructor(
@@ -149,7 +151,11 @@ export class FighterView {
     this.last = s
 
     const visible = s.visible
-    const alpha = s.blinking ? 0.55 + Math.sin(now / 45) * 0.35 : 1
+    const alpha = s.blinking
+      ? 0.55 + Math.sin(now / 45) * 0.35
+      : s.action === 'dodge'
+        ? 0.38 + Math.sin(now / 28) * 0.08
+        : 1
     let ox = 0
     let oy = 0
     if (now < this.shakeUntil) {
@@ -193,6 +199,12 @@ export class FighterView {
     }
     this.wasGrounded = s.grounded
     this.prevVy = s.vy
+    if (s.action === 'dodge' && s.actionAt !== this.dodgeAt) {
+      this.dodgeAt = s.actionAt
+      const moving = Math.hypot(s.vx, s.vy) > 120
+      this.dodgeSpin = !moving ? 0 : Math.abs(s.vx) > 80 ? (s.vx * s.facing >= 0 ? 1 : -1) : s.vy < 0 ? -1 : 1
+      if (s.visible) ring(this.scene, s.x, s.y, Math.max(this.w, this.h) * 0.7, 0xffffff, 240, 3)
+    }
     if (s.action === 'attackDown' && s.actionAt !== this.downAt) {
       this.downAt = s.actionAt
       this.downAir = !s.grounded
@@ -375,6 +387,12 @@ export class FighterView {
         break
       case 'plane':
         expression = 'effort'
+        break
+      case 'crouch':
+        expression = this.crouchPose(p, now)
+        break
+      case 'dodge':
+        expression = this.dodgePose(p, t)
         break
       case 'trapped': {
         expression = 'scared'
@@ -617,6 +635,88 @@ export class FighterView {
     }
   }
 
+  private dodgePose(p: RigPose, t: number): Expression {
+    const { w, h } = this
+    const u = Phaser.Math.Clamp(t / AIR_DODGE.durationMs, 0, 1)
+    const tuck = Math.sin(Math.PI * Math.min(1, u * 1.25))
+    p.by = -h * 0.06
+    p.hands = [
+      { x: Phaser.Math.Linear(-w * 0.62, -w * 0.3, tuck), y: Phaser.Math.Linear(h * 0.06, h * 0.12, tuck) },
+      { x: Phaser.Math.Linear(w * 0.56, w * 0.3, tuck), y: Phaser.Math.Linear(-h * 0.02, h * 0.1, tuck) },
+    ]
+    p.feet = [
+      { x: Phaser.Math.Linear(-w * 0.27, -w * 0.16, tuck), y: Phaser.Math.Linear(h / 2 - 3, h * 0.24, tuck), rot: 0.3 * tuck },
+      { x: Phaser.Math.Linear(w * 0.3, w * 0.18, tuck), y: Phaser.Math.Linear(h / 2 - 3, h * 0.22, tuck), rot: -0.3 * tuck },
+    ]
+    if (this.dodgeSpin === 0) {
+      const pulse = Math.sin(u * Math.PI * 3)
+      p.sx = 1 - 0.12 * tuck + pulse * 0.04
+      p.sy = 1 - 0.1 * tuck - pulse * 0.04
+      p.rot = Math.sin(u * Math.PI * 2) * 0.12
+    } else {
+      p.sx = 1 - 0.14 * tuck
+      p.sy = 1 - 0.14 * tuck
+      p.rot = this.dodgeSpin * Phaser.Math.Easing.Cubic.Out(u) * Math.PI * 2
+    }
+    return 'normal'
+  }
+
+  private crouchPose(p: RigPose, now: number): Expression {
+    const { w, h } = this
+    const footY = h / 2 - 3
+    if (this.element === 'pierre') {
+      const rumble = Math.sin(now / 40) * 0.7
+      p.sx = 1.2
+      p.sy = 0.7
+      p.bx = rumble
+      p.by = h * 0.07
+      p.rot = 0
+      p.hands = [
+        { x: -w * 0.72, y: h * 0.4, rot: 0.4 },
+        { x: w * 0.68, y: h * 0.4, rot: -0.4 },
+      ]
+      p.feet = [
+        { x: -w * 0.44, y: footY, rot: 0.15 },
+        { x: w * 0.44, y: footY, rot: -0.15 },
+      ]
+      p.look = 0.4
+      return 'effort'
+    }
+    if (this.element === 'feuille') {
+      const sway = Math.sin(now / 260)
+      p.sx = 1.06
+      p.sy = 0.66 + sway * 0.015
+      p.bx = sway * 2
+      p.by = h * 0.09
+      p.rot = 0.26 + sway * 0.05
+      p.hands = [
+        { x: -w * 0.08, y: -h * 0.26 + sway * 2, rot: 0.6 },
+        { x: w * 0.26, y: -h * 0.32 - sway * 2, rot: -0.5 },
+      ]
+      p.feet = [
+        { x: -w * 0.2, y: footY, rot: 0.25 },
+        { x: w * 0.14, y: footY, rot: -0.25 },
+      ]
+      p.look = 0.6
+      return 'scared'
+    }
+    const tense = Math.sin(now / 120) * 0.02
+    p.sx = 0.96
+    p.sy = 0.74 + tense
+    p.by = h * 0.05
+    p.rot = 0.3
+    p.hands = [
+      { x: -w * 0.74, y: -h * 0.06, rot: -0.3 },
+      { x: w * 0.64, y: h * 0.42, rot: -0.5 },
+    ]
+    p.feet = [
+      { x: -w * 0.52, y: footY, rot: 0.35 },
+      { x: w * 0.34, y: footY, rot: -0.1 },
+    ]
+    p.look = 1
+    return 'normal'
+  }
+
   private airPose(p: RigPose, s: ViewState) {
     const { w, h } = this
     if (s.vy < -100) {
@@ -676,7 +776,8 @@ export class FighterView {
       this.disp = target
       return target
     }
-    const fast = s.action.startsWith('attack') || s.action === 'hitstun' || s.action === 'pummel' || s.action === 'throw'
+    const fast =
+      s.action.startsWith('attack') || s.action === 'hitstun' || s.action === 'pummel' || s.action === 'throw' || s.action === 'dodge'
     const k = 1 - Math.exp(-dtMs / (fast ? 14 : 38))
     const lerp = (a: number, b: number) => a + (b - a) * k
     const limb = (a: Limb, b: Limb): Limb => ({ x: lerp(a.x, b.x), y: lerp(a.y, b.y), rot: lerp(a.rot ?? 0, b.rot ?? 0) })

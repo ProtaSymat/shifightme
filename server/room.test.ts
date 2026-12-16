@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BASE_ULTS, BONUS_ULTS, FIGHT_STOCKS, MEDKIT, STAR, resolveRps } from '../shared/rules'
+import { BASE_ULTS, BONUS_ULTS, FIGHT_COUNTDOWN_MS, FIGHT_STOCKS, MEDKIT, STAR, TOURNAMENT, resolveRps } from '../shared/rules'
 import { Room, type RoomHooks } from './room'
 
 function setup() {
@@ -222,5 +222,99 @@ describe('Room', () => {
     expect(state.phase).toBe('waiting')
     expect(state.players).toHaveLength(1)
     expect(state.players[0].hasChosen).toBe(false)
+  })
+})
+
+describe('Room en tournoi', () => {
+  function tournamentRoom() {
+    const timers: Array<{ fn: () => void; ms: number }> = []
+    let time = 10_000
+    const hooks: RoomHooks = {
+      onChange: () => {},
+      schedule: (fn, ms) => {
+        const entry = { fn, ms }
+        timers.push(entry)
+        return () => {
+          const i = timers.indexOf(entry)
+          if (i !== -1) timers.splice(i, 1)
+        }
+      },
+      now: () => time,
+    }
+    const room = new Room('TOUR', hooks, { tournament: true })
+    room.addPlayer('Alice')
+    room.addPlayer('Bob')
+    const flush = () => timers.splice(0).forEach((t) => t.fn())
+    const pending = () => timers.map((t) => t.ms)
+    return { room, flush, pending, advance: (ms: number) => (time += ms) }
+  }
+
+  function toFight(ctx: ReturnType<typeof tournamentRoom>) {
+    for (let i = 0; i < 2; i++) {
+      ctx.room.choose(0, 'feuille')
+      ctx.room.choose(1, 'pierre')
+      ctx.flush()
+    }
+    ctx.room.setFightReady(0)
+    ctx.room.setFightReady(1)
+    ctx.flush()
+  }
+
+  it('choisit au hasard pour un joueur absent au chifoumi', () => {
+    const ctx = tournamentRoom()
+    expect(ctx.room.toState().msLeft).toBe(TOURNAMENT.rpsChoiceMs)
+    ctx.room.choose(0, 'pierre')
+    ctx.flush()
+    expect(ctx.room.toState().phase).toBe('rps-reveal')
+    expect(ctx.room.toState().lastRound?.choices[0]).toBe('pierre')
+  })
+
+  it('lance le combat même si un joueur ne se déclare pas prêt', () => {
+    const ctx = tournamentRoom()
+    for (let i = 0; i < 2; i++) {
+      ctx.room.choose(0, 'feuille')
+      ctx.room.choose(1, 'pierre')
+      ctx.flush()
+    }
+    expect(ctx.room.toState().phase).toBe('fight-intro')
+    ctx.room.setFightReady(0)
+    expect(ctx.pending()).toEqual([TOURNAMENT.readyMs])
+    ctx.flush()
+    expect(ctx.pending()).toEqual([FIGHT_COUNTDOWN_MS])
+    ctx.flush()
+    expect(ctx.room.toState().phase).toBe('fight')
+  })
+
+  it('au temps, gagne celui qui a le plus de vies puis le moins de dégâts', () => {
+    const ctx = tournamentRoom()
+    toFight(ctx)
+    expect(ctx.room.toState().msLeft).toBe(TOURNAMENT.fightMs)
+    ctx.room.noteDamage(0, 80)
+    ctx.room.noteDamage(1, 20)
+    ctx.flush()
+    let state = ctx.room.toState()
+    expect(state.winner).toBe(1)
+    expect(state.timeUp).toBe(true)
+
+    const other = tournamentRoom()
+    toFight(other)
+    other.room.noteDamage(0, 80)
+    other.room.reportKo(1)
+    other.flush()
+    state = other.room.toState()
+    expect(state.winner).toBe(0)
+  })
+
+  it('pas de revanche en tournoi', () => {
+    const ctx = tournamentRoom()
+    toFight(ctx)
+    for (let i = 0; i < FIGHT_STOCKS; i++) {
+      ctx.advance(2000)
+      ctx.room.reportKo(0)
+    }
+    ctx.flush()
+    ctx.room.requestRematch(0)
+    ctx.room.requestRematch(1)
+    expect(ctx.room.toState().phase).toBe('over')
   })
 })

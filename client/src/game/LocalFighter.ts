@@ -6,6 +6,7 @@ import { RESPAWN_DELAY_MS, RESPAWN_INVINCIBILITY_MS, RESPAWN_POINT, STAGE_TOP, i
 import type { FrameInput } from './controls'
 import { Gust, popText, shockwave } from './effects'
 import {
+  AIR_DODGE,
   ATTACK_LUNGE,
   FIGHTER_STATS,
   GRAB,
@@ -20,6 +21,7 @@ import {
   hitstopMs,
   hitstunMs,
   knockbackSpeed,
+  CROUCH,
   moveSpec,
   throwGrip,
   type AttackDir,
@@ -109,11 +111,15 @@ export class LocalFighter {
   private ultPending = false
   private deadUntil: number | null = null
   private dropUntil = 0
+  private crouching = false
   private gusts: Gust[] = []
   private destroyed = false
 
   private shield: number = SHIELD.max
   private shielding = false
+  private shieldWasHeld = false
+  private airDodge: { at: number; dirX: number; dirY: number } | null = null
+  private airDodgeUsed = false
   private shieldStunUntil = 0
   private dizzyUntil = 0
   private grab: GrabState | null = null
@@ -223,6 +229,12 @@ export class LocalFighter {
     const grounded = this.grounded
     if (grounded) this.airJumpsLeft = this.stats.airJumps
     if (grounded && this.special?.kind !== 'plane') this.planeUsed = false
+    if (grounded) this.airDodgeUsed = false
+    if (this.airDodge) {
+      const since = now - this.airDodge.at
+      const landed = grounded && since > AIR_DODGE.landingMs
+      if (landed || since >= AIR_DODGE.durationMs + AIR_DODGE.endLagMs) this.airDodge = null
+    }
     const inHitstun = now < this.hitstunUntil
     const dizzy = now < this.dizzyUntil
     const trapped = now < this.trappedUntil
@@ -233,9 +245,18 @@ export class LocalFighter {
       this.ult?.kind === 'slam' ||
       this.ult?.kind === 'dash' ||
       this.grab !== null ||
-      this.special !== null
+      this.special !== null ||
+      this.airDodge !== null
 
-    this.updateShield(now, dtMs, input, busy)
+    this.updateShield(now, dtMs, input, busy, grounded)
+    this.crouching =
+      grounded &&
+      input.down &&
+      !busy &&
+      !this.shielding &&
+      !this.attack &&
+      !this.ult &&
+      this.body.bottom >= STAGE_TOP - 4
     this.move(now, dtMs, input, grounded, inHitstun || dizzy || trapped, busy)
     if (!busy && !this.shielding) this.handleActions(now, input, grounded)
     else if (this.shielding) this.handleShieldActions(now, input, grounded)
@@ -249,7 +270,14 @@ export class LocalFighter {
   }
 
   applyHit(hit: HitEvent, now: number, opponent: RemoteFighter) {
-    if (this.deadUntil !== null || now < this.invincibleUntil) return
+    if (this.deadUntil !== null || now < this.invincibleUntil || this.intangible(now)) return
+    if (this.ult && hit.kind !== 'throw') {
+      this.damage += hit.damage
+      this.view.hurt(0.2, 40)
+      sfx.hit(Math.min(0.6, hit.damage / 30))
+      this.hooks.onHurt({ x: this.x, y: this.y, damage: hit.damage, knockback: 0 })
+      return
+    }
     if (hit.kind === 'trap' && !this.shielding) {
       if (this.grabbed || now < this.trapImmuneUntil) return
       this.damage += hit.damage
@@ -297,18 +325,22 @@ export class LocalFighter {
     this.cancelSpecial(now)
     this.trappedUntil = 0
     this.damage += hit.damage
+    const braced = this.crouching && hit.kind !== 'throw'
+    this.crouching = false
     const dirY = hit.dirY > 0 && this.grounded ? -0.7 : hit.dirY
     hit = { ...hit, dirY }
     const len = Math.hypot(hit.dirX, hit.dirY) || 1
-    const speed = knockbackSpeed(hit.power, this.damage, this.stats.weight)
+    const speed = knockbackSpeed(hit.power, this.damage, this.stats.weight) * (braced ? CROUCH.knockback : 1)
     this.cancelUlt()
     this.attack = null
     this.shielding = false
+    this.airDodge = null
+    this.airDodgeUsed = false
     this.dizzyUntil = 0
     const stop = hitstopMs(hit.damage)
     this.freeze(now, stop)
     this.resumeVelocity = { x: (hit.dirX / len) * speed, y: (hit.dirY / len) * speed }
-    this.hitstunUntil = now + stop + hitstunMs(speed)
+    this.hitstunUntil = now + stop + hitstunMs(speed) * (braced ? CROUCH.hitstun : 1)
     if (hit.dirX !== 0) this.facing = hit.dirX > 0 ? -1 : 1
     this.view.hurt(Math.min(1, speed / 1400), stop)
     sfx.hit(Math.min(1, Math.max(hit.damage / 20, speed / 1500)))
@@ -327,7 +359,12 @@ export class LocalFighter {
       return
     }
     const refuse =
-      this.deadUntil !== null || now < this.invincibleUntil || now < this.grabImmuneUntil || this.isHolding
+      this.deadUntil !== null ||
+      now < this.invincibleUntil ||
+      now < this.grabImmuneUntil ||
+      this.isHolding ||
+      this.ult !== null ||
+      this.intangible(now)
     if (refuse) {
       this.hooks.sendGrab({ type: 'release' })
       return
@@ -404,6 +441,7 @@ export class LocalFighter {
     if (now < this.hitstunUntil) return 'hitstun'
     if (now < this.dizzyUntil) return 'dizzy'
     if (now < this.trappedUntil) return 'trapped'
+    if (this.airDodge && now - this.airDodge.at < AIR_DODGE.durationMs) return 'dodge'
     if (this.ult) return 'ult'
     if (this.special?.kind === 'plane') return 'plane'
     if (this.special?.kind === 'cast' || (this.special?.kind === 'charge' && now - this.special.at >= STONE_THROW.tapMs)) return 'special'
@@ -413,6 +451,7 @@ export class LocalFighter {
     if (this.grab?.phase === 'windup' || this.grab?.phase === 'throw') return 'throw'
     if (this.shielding) return 'shield'
     if (now < this.invincibleUntil) return 'invincible'
+    if (this.crouching) return 'crouch'
     return 'idle'
   }
 
@@ -431,6 +470,20 @@ export class LocalFighter {
       v.x = 0
       return
     }
+    if (this.airDodge && now - this.airDodge.at < AIR_DODGE.durationMs) {
+      const { dirX, dirY } = this.airDodge
+      const dt = dtMs / 1000
+      if (dirX === 0 && dirY === 0) {
+        v.x = approach(v.x, 0, 1800 * dt)
+        v.y = approach(v.y, 30, 2600 * dt)
+      } else {
+        const left = 1 - (now - this.airDodge.at) / AIR_DODGE.durationMs
+        const speed = AIR_DODGE.speed * Math.pow(left, AIR_DODGE.falloff)
+        v.x = dirX * speed
+        v.y = dirY * speed
+      }
+      return
+    }
     if (stunned) {
       v.x *= Math.pow(grounded ? 0.05 : 0.5, dtMs / 700)
       return
@@ -443,10 +496,6 @@ export class LocalFighter {
       v.x = approach(v.x, dir * this.stats.runSpeed * STONE_THROW.chargeMoveFactor, (accel * dtMs) / 1000)
       return
     }
-    if (this.shielding && !grounded) {
-      v.x = approach(v.x, 0, (600 * dtMs) / 1000)
-      return
-    }
     if (this.grab || this.shielding || (this.attack && grounded) || this.special?.kind === 'cast') {
       v.x = approach(v.x, 0, ((this.attack ? 900 : 3000) * dtMs) / 1000)
       return
@@ -454,6 +503,10 @@ export class LocalFighter {
 
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0)
     if (dir !== 0 && !this.attack) this.facing = dir as 1 | -1
+    if (this.crouching) {
+      v.x = approach(v.x, 0, (CROUCH.brake * dtMs) / 1000)
+      return
+    }
     const accel = grounded ? this.stats.groundAccel : this.stats.airAccel
     v.x = approach(v.x, dir * this.stats.runSpeed, (accel * dtMs) / 1000)
 
@@ -512,11 +565,15 @@ export class LocalFighter {
     }
   }
 
-  private updateShield(now: number, dtMs: number, input: FrameInput, busy: boolean) {
+  private updateShield(now: number, dtMs: number, input: FrameInput, busy: boolean, grounded: boolean) {
     const dt = dtMs / 1000
+    const tapped = input.shield && !this.shieldWasHeld
+    this.shieldWasHeld = input.shield
     if (this.shielding) {
-      const keep = (input.shield || now < this.shieldStunUntil) && !busy
+      const keep = (input.shield || now < this.shieldStunUntil) && !busy && grounded
       if (!keep) this.shielding = false
+    } else if (!grounded) {
+      if (tapped && !busy && !this.attack && !this.ult && !this.airDodgeUsed) this.startAirDodge(now, input)
     } else if (input.shield && !busy && !this.attack && !this.ult && this.shield >= SHIELD.minToRaise) {
       this.shielding = true
     }
@@ -526,6 +583,27 @@ export class LocalFighter {
     } else {
       this.shield = Math.min(SHIELD.max, this.shield + SHIELD.regenPerSec * dt)
     }
+  }
+
+  private startAirDodge(now: number, input: FrameInput) {
+    let dirX = (input.right ? 1 : 0) - (input.left ? 1 : 0)
+    let dirY = (input.down ? 1 : 0) - (input.up ? 1 : 0)
+    const len = Math.hypot(dirX, dirY)
+    if (len > 0) {
+      dirX /= len
+      dirY /= len
+    }
+    if (dirX !== 0) this.facing = (dirX > 0 ? 1 : -1) as 1 | -1
+    this.airDodge = { at: now, dirX, dirY }
+    this.airDodgeUsed = true
+    this.crouching = false
+    sfx.whoosh(0.35)
+  }
+
+  private intangible(now: number) {
+    if (!this.airDodge) return false
+    const since = now - this.airDodge.at
+    return since >= AIR_DODGE.intangibleFromMs && since < AIR_DODGE.intangibleToMs
   }
 
   private handleShieldActions(now: number, input: FrameInput, grounded: boolean) {
@@ -920,6 +998,7 @@ export class LocalFighter {
     this.attack = null
     this.grab = null
     this.shielding = false
+    this.airDodge = null
     this.deadUntil = now + RESPAWN_DELAY_MS
     this.body.stop()
     this.body.enable = false

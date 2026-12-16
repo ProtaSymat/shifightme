@@ -12,8 +12,8 @@ import type { LocalFighter } from './LocalFighter'
 
 const MAX_EXTRAPOLATION_MS = 100
 const SNAP_DISTANCE = 250
-const UNHITTABLE: FighterAction[] = ['dead', 'invincible']
-const UNGRABBABLE: FighterAction[] = ['dead', 'invincible', 'grabbed', 'hitstun']
+const UNHITTABLE: FighterAction[] = ['dead', 'invincible', 'dodge']
+const UNGRABBABLE: FighterAction[] = ['dead', 'invincible', 'grabbed', 'hitstun', 'ult', 'dodge']
 const HOLDING: FighterAction[] = ['hold', 'pummel', 'throw']
 
 export interface RemoteFighterHooks {

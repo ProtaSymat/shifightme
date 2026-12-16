@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { PublicPlayer, RoomState } from '../../../../shared/protocol'
+import type { ClientRoomState } from '../../net/useRoom'
+import { useCountdown } from './hooks'
 import { ELEMENTS, RPS_WINS_TO_TAKE_BONUS, otherSlot, type Element } from '../../../../shared/rules'
 import { ELEMENT_INFO } from '../../elements'
 import type { Players } from '../RoomScreen'
@@ -10,7 +12,7 @@ import { sfx } from '../../audio/sfx'
 import './rps/rps.css'
 
 interface Props {
-  state: RoomState
+  state: ClientRoomState
   players: Players
   onChoose: (element: Element) => void
 }
@@ -65,6 +67,7 @@ export function Rps({ state, players, onChoose }: Props) {
     if (opponent.hasChosen && !round) sfx.pop()
   }, [opponent.hasChosen, round])
   const verdictShown = step > SYLLABLE_AT.length
+  const secondsLeft = useCountdown(state.phase === 'rps' && !me.hasChosen ? state.deadlineAt : null)
 
   const shownWins = (p: PublicPlayer) => (round && !verdictShown && round.winner === p.slot ? p.rpsWins - 1 : p.rpsWins)
   const freshStar = (p: PublicPlayer) => verdictShown && round?.winner === p.slot
@@ -76,7 +79,7 @@ export function Rps({ state, players, onChoose }: Props) {
 
   return (
     <div className="rps-screen">
-      <RpsStage reveal={reveal} />
+      <RpsStage reveal={reveal} bots={{ me: me.bot, opponent: opponent.bot }} />
 
       <div className="rps-top">
         <PlayerTag player={me} who="me" wins={shownWins(me)} fresh={freshStar(me)} />
@@ -110,7 +113,12 @@ export function Rps({ state, players, onChoose }: Props) {
       </div>
 
       <div className={`rps-bottom ${round ? 'hidden' : ''}`}>
-        <p className="rps-hint">{myChoice ? 'Attends ton adversaire…' : 'Choisis ton signe !'}</p>
+        <p className="rps-hint">
+          {myChoice ? 'Attends ton adversaire…' : 'Choisis ton signe !'}
+          {secondsLeft !== null && (
+            <span className={`rps-timer ${secondsLeft <= 5 ? 'urgent' : ''}`}> {secondsLeft} s</span>
+          )}
+        </p>
         <div className="rps-cards">
           {ELEMENTS.map((el) => (
             <button
@@ -142,7 +150,10 @@ interface TagProps {
 function PlayerTag({ player, who, wins, fresh, children }: TagProps) {
   return (
     <div className={`rps-tag rps-tag-${who}`}>
-      <span className="rps-tag-name">{who === 'me' ? `${player.name} (toi)` : player.name}</span>
+      <span className={`rps-tag-name ${player.name.length > 13 ? 'long' : ''}`}>
+        {who === 'me' ? `${player.name} (toi)` : player.name}
+      </span>
+      {player.bot && <span className="rps-bot-chip">robot {player.bot === 'expert' ? 'expert' : 'débutant'}</span>}
       <span className="rps-stars" aria-label={`${wins} manche(s) gagnée(s)`}>
         {Array.from({ length: RPS_WINS_TO_TAKE_BONUS }, (_, i) => (
           <span key={i} className={`${i < wins ? 'on' : ''} ${fresh && i === wins - 1 ? 'fresh' : ''}`}>

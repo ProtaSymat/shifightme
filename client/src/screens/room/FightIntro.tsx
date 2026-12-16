@@ -1,19 +1,20 @@
 import { sfx } from '../../audio/sfx'
 import { useEffect, useState } from 'react'
 import { FIGHTER_STATS } from '../../../../shared/fighters'
-import type { PublicPlayer, RoomState } from '../../../../shared/protocol'
+import type { PublicPlayer } from '../../../../shared/protocol'
+import type { ClientRoomState } from '../../net/useRoom'
 import { BONUS_ULTS, ELEMENTS, FIGHT_COUNTDOWN_MS, FIGHT_STOCKS, otherSlot, type Element } from '../../../../shared/rules'
 import { Doodle } from '../../components/Doodle'
 import { ELEMENT_INFO } from '../../elements'
 import type { Players } from '../RoomScreen'
-import { useTicker } from './hooks'
+import { useCountdown, useTicker } from './hooks'
 import { HandIcon } from './rps/HandIcon'
 import { IntroStage } from './rps/IntroStage'
 import { IS_TOUCH, enterLandscape } from '../../device'
 import './intro.css'
 
 interface Props {
-  state: RoomState
+  state: ClientRoomState
   players: Players
   onReady: () => void
 }
@@ -35,6 +36,7 @@ export function FightIntro({ state, players, onReady: sendReady }: Props) {
   const theirs = fight.elements[otherSlot(me.slot)]
   const iWon = fight.bonusSlot === me.slot
   const bothReady = me.fightReady && opponent.fightReady
+  const autoStart = useCountdown(bothReady ? null : state.deadlineAt)
 
   useEffect(() => {
     if (me.fightReady) return
@@ -47,7 +49,7 @@ export function FightIntro({ state, players, onReady: sendReady }: Props) {
 
   return (
     <div className="intro-screen">
-      <IntroStage mine={mine} theirs={theirs} iWon={iWon} />
+      <IntroStage mine={mine} theirs={theirs} iWon={iWon} bots={{ me: me.bot, opponent: opponent.bot }} />
 
       <header className="intro-title">
         <h1>Combat !</h1>
@@ -74,20 +76,12 @@ export function FightIntro({ state, players, onReady: sendReady }: Props) {
         <ul className="intro-keys">
             <li>
               <kbd>←</kbd>
+              <kbd>↑</kbd>
+              <kbd>↓</kbd>
               <kbd>→</kbd> bouger
             </li>
             <li>
-              <kbd>↑</kbd>
-              <kbd>␣</kbd> sauter
-            </li>
-            <li>
-              <kbd>↓</kbd> descendre
-            </li>
-            <li>
-              <kbd>J</kbd> attaque
-            </li>
-            <li>
-              <kbd>↑</kbd>/<kbd>↓</kbd>+<kbd>J</kbd> coup haut / bas
+              <kbd>J</kbd> coup
             </li>
             <li>
               <kbd>I</kbd> spécial
@@ -99,7 +93,7 @@ export function FightIntro({ state, players, onReady: sendReady }: Props) {
               <kbd>L</kbd> bouclier
             </li>
             <li>
-              <kbd>U</kbd> attraper
+              <kbd>U</kbd> prise
             </li>
           </ul>
         )}
@@ -114,6 +108,7 @@ export function FightIntro({ state, players, onReady: sendReady }: Props) {
             : IS_TOUCH
               ? ''
               : 'ou appuie sur Entrée'}
+          {autoStart !== null && ` · départ auto dans ${autoStart} s`}
         </p>
       </footer>
 
@@ -126,19 +121,19 @@ function TouchHelp() {
   return (
     <ul className="intro-keys intro-touch">
       <li>
-        <span className="tchip stick" /> bouger, viser
+        <span className="tchip stick" /> bouger
       </li>
       <li>
         <span className="tchip">↑</span> saut
       </li>
       <li>
-        <span className="tchip gold">✸</span> coup (+ joystick ↑ / ↓)
+        <span className="tchip gold">✸</span> coup
       </li>
       <li>
-        <span className="tchip blue">◯</span> bouclier (maintenir)
+        <span className="tchip blue">◯</span> bouclier
       </li>
       <li>
-        <span className="tchip">✋</span> prise, puis joystick : lancer
+        <span className="tchip">✋</span> prise
       </li>
       <li>
         <span className="tchip green">⚡</span> spécial
@@ -166,7 +161,9 @@ function FighterPanel({ who, player, element, ults, bonus }: PanelProps) {
 
   return (
     <section className={`intro-side intro-side-${who}`} style={{ ['--el' as string]: color }}>
-      <p className="intro-plays">{mine ? 'Tu joues' : `${player.name} joue`}</p>
+      <p className={`intro-plays ${!mine && player.name.length > 12 ? 'long' : ''}`}>
+        {mine ? 'Tu joues' : `${player.name} joue`}
+      </p>
       <div className="intro-fighter">
         <Doodle element={element} height={180} mirrored={!mine} />
         {player.fightReady && <span className="intro-ready-badge">Prêt !</span>}
@@ -180,27 +177,21 @@ function FighterPanel({ who, player, element, ults, bonus }: PanelProps) {
       </p>
 
       <div className="intro-card">
-        <dl className="intro-stats">
-          <dt>Vitesse</dt>
-          <dd>
-            <Pips value={rank(element, (e) => FIGHTER_STATS[e].runSpeed)} />
-          </dd>
-          <dt>Poids</dt>
-          <dd>
-            <Pips value={rank(element, (e) => FIGHTER_STATS[e].weight)} />
-          </dd>
-          <dt>Sauts</dt>
-          <dd>{1 + stats.airJumps} d’affilée</dd>
-        </dl>
-        <p className="intro-ult intro-special">
-          <strong>Spécial : {info.special}</strong>
-          <span className="intro-ult-help">{info.specialHelp}.</span>
+        <p className="intro-stats">
+          <span>
+            Poids <Pips value={rank(element, (e) => FIGHTER_STATS[e].weight)} />
+          </span>
+          <span>{1 + stats.airJumps} sauts</span>
+        </p>
+        <p className="intro-ult">
+          <strong>{info.special}</strong>
+          <span className="intro-ult-help">{info.specialHelp}</span>
         </p>
         <p className="intro-ult">
           <strong>
-            Ult : {info.ult} <span>×{ults}</span>
+            Ult {info.ult} <span>×{ults}</span>
           </strong>
-          <span className="intro-ult-help">Elle {info.ultHelp}.</span>
+          <span className="intro-ult-help">{info.ultHelp}</span>
         </p>
         {bonus && (
           <p className="intro-bonus">

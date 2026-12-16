@@ -1,4 +1,9 @@
-import type { PublicPlayer, RoomState } from '../../../shared/protocol'
+import type { PublicPlayer, Stage } from '../../../shared/protocol'
+import type { ClientRoomState } from '../net/useRoom'
+import { STAGE_LABEL } from './tournament/view'
+import { FightClock } from './room/FightClock'
+import { EmoteBurst } from '../components/Emotes'
+import { Watchers } from '../components/Watchers'
 import { otherSlot, type BotLevel, type Element, type Slot } from '../../../shared/rules'
 import { Classroom } from '../components/Classroom'
 import { FightIntro } from './room/FightIntro'
@@ -10,9 +15,16 @@ import { leaveLandscape } from '../device'
 import { useEffect } from 'react'
 import './screens.css'
 
+export interface TournamentMatchInfo {
+  stage: Stage
+  watchers: string[]
+  onBack: () => void
+}
+
 interface Props {
-  state: RoomState
+  state: ClientRoomState
   mySlot: Slot
+  tournament?: TournamentMatchInfo
   connected: boolean
   error: string | null
   onChoose: (element: Element) => void
@@ -27,7 +39,8 @@ export interface Players {
   opponent: PublicPlayer
 }
 
-export function RoomScreen({ state, mySlot, connected, error, onChoose, onFightReady, onRematch, onLeave, onAddBot }: Props) {
+export function RoomScreen({ state, mySlot, tournament, connected, error, onChoose, onFightReady, onRematch, onLeave, onAddBot }: Props) {
+  const title = tournament ? STAGE_LABEL[tournament.stage] : `Salle ${state.code}`
   const preload = state.phase === 'rps' || state.phase === 'rps-reveal' || state.phase === 'fight-intro'
   useEffect(() => {
     if (preload) void loadFightGame()
@@ -46,6 +59,10 @@ export function RoomScreen({ state, mySlot, connected, error, onChoose, onFightR
     return (
       <div className="fight">
         {opponentGone && <div className="sticky pink fight-banner">Connexion de l’adversaire perdue…</div>}
+        {state.timeUp && <div className="sticky fight-banner">Temps écoulé !</div>}
+        {tournament && <FightClock deadlineAt={state.winner === null ? state.deadlineAt : null} />}
+        {tournament && <Watchers names={tournament.watchers} className="fight-watchers" />}
+        {tournament && <EmoteBurst />}
         <FightView initialState={state} mySlot={mySlot} ultsLeft={state.fight.ultsLeft[mySlot]} />
       </div>
     )
@@ -59,17 +76,25 @@ export function RoomScreen({ state, mySlot, connected, error, onChoose, onFightR
     return (
       <>
         {state.phase === 'over' ? (
-          <Over state={state} players={players} onRematch={onRematch} onLeave={onLeave} />
+          <Over state={state} players={players} tournament={tournament} onRematch={onRematch} onLeave={onLeave} />
         ) : state.phase === 'fight-intro' ? (
           <FightIntro state={state} players={players} onReady={onFightReady} />
         ) : (
           <Rps state={state} players={players} onChoose={onChoose} />
         )}
         <header className="rps-room-header">
-          <span className="rps-room-code">Salle {state.code}</span>
-          <button className="btn btn-small" onClick={onLeave}>
-            Sortir
-          </button>
+          <span className="rps-room-code">{title}</span>
+          {tournament && <Watchers names={tournament.watchers} />}
+          {tournament && <EmoteBurst />}
+          {tournament && state.phase === 'over' ? (
+            <button className="btn btn-small" onClick={tournament.onBack}>
+              Tableau
+            </button>
+          ) : (
+            <button className="btn btn-small" onClick={onLeave}>
+              Sortir
+            </button>
+          )}
         </header>
         {!connected && <div className="sticky pink rps-room-banner">Connexion perdue, on se reconnecte…</div>}
         {opponentGone && (

@@ -1,6 +1,6 @@
 # Shifightme
 
-Pierre-feuille-ciseaux en ligne, à deux, avec un système de rooms.
+Pierre-feuille-ciseaux en ligne, à deux, avec un système de rooms, ou en tournoi jusqu’à 8.
 Le premier à gagner **2 manches** de chifoumi remporte le **bonus** : on passe alors à un combat de plateforme façon Smash Bros (Phaser), où chaque joueur incarne l’élément qu’il a joué à la dernière manche. Le but : éjecter l’autre de l’arène. Le gagnant du chifoumi a **une ult en plus**.
 
 ## Direction artistique
@@ -27,7 +27,7 @@ npm run dev
 
 ### Tester seul : le bot d’entraînement
 
-En dev, la salle d’attente propose **« Jouer contre un bot (test) »**. Le bot rejoint la room comme un vrai joueur (même serveur, mêmes messages) : il choisit au hasard au chifoumi, puis en combat il te poursuit, attaque, se rattrape au bord et utilise son ult quand tu as beaucoup de dégâts. Il demande la revanche tout seul.
+En dev, la salle d’attente propose **« Jouer contre un bot (test) »**. Le bot rejoint la room comme un vrai joueur (même serveur, mêmes messages) : il choisit au hasard au chifoumi, puis en combat il te poursuit, attaque, se rattrape au bord et utilise son ult quand tu as beaucoup de dégâts. Il demande la revanche tout seul. Au chifoumi, la main d’un bot est grisée et porte un brassard en métal au poignet ; celui du bot expert a en plus un voyant rouge qui clignote.
 
 On peut aussi l’envoyer dans une room existante : `npm run bot -- CODE`. Le bouton est désactivé en production.
 
@@ -45,13 +45,31 @@ Autres scripts : `npm test` (règles et rooms côté serveur), `npm run typechec
 4. **Combat** : 3 vies chacun ; les dégâts (%) augmentent l’éjection. Chaque joueur a 1 ult, le gagnant du chifoumi en a 2.
 5. Fin : bouton revanche (les deux doivent accepter).
 
+## Tournoi (3 à 8 joueurs)
+
+1. Sur l’accueil, **« Créer un tournoi »**. Les autres rejoignent avec le code, comme pour une salle.
+2. L’organisateur choisit le nombre de places (3 à 8), complète avec des bots (chacun porte le nom d’un objet de la trousse) et peut retirer n’importe qui avant le début. Il lance dès 3 joueurs. S’il part, le joueur arrivé juste après lui prend la main.
+3. Tirage au sort : **quarts** (au-delà de 4 joueurs), **demies**, puis **petite finale** et enfin **finale**. S’il manque des joueurs, certains sont qualifiés d’office au premier tour.
+4. Les matchs d’un même tour se jouent en même temps. Entre deux matchs, le tableau à la craie montre les scores en direct et le compte à rebours du prochain match.
+5. **Spectateur** : quand tu ne joues pas, « Regarder » sur un match en cours permet de le suivre en direct (chifoumi puis combat). Une petite icône œil indique combien de personnes (bots compris) regardent un match. Le spectateur peut envoyer des réactions (😮 👍 👎 ❤️ 😂) qui s’envolent en petits confettis en haut à gauche, chez les joueurs comme chez les autres spectateurs ; les bots spectateurs en envoient aussi de temps en temps.
+6. Podium à la fin ; l’organisateur peut relancer un tournoi avec les mêmes joueurs.
+
+Pour qu’un joueur absent ne bloque pas tout le monde :
+
+- chifoumi : 15 s pour choisir, sinon le signe est tiré au hasard ;
+- intro du combat : départ automatique au bout de 20 s ;
+- combat : 3 minutes maximum, puis victoire **aux points** (plus de vies, puis moins de dégâts, puis le gagnant du chifoumi) ;
+- quitter ou rester déconnecté plus de 30 s = **forfait** (les matchs suivants sont perdus d’office).
+
+Réglages dans `TOURNAMENT` (`shared/rules.ts`), logique dans `server/tournament.ts` (testée, sans réseau).
+
 ### Contrôles
 
 | Action | Touches |
 | --- | --- |
 | Se déplacer | ← → ou Q/A, D |
 | Sauter / double saut | ↑, Z/W ou Espace |
-| Descendre d’une plateforme, chute rapide | ↓ ou S |
+| S’accroupir (au sol : moins d’éjection), descendre d’une plateforme, chute rapide | ↓ ou S |
 | Attaque | J |
 | Ult | K |
 
@@ -61,16 +79,19 @@ Autres scripts : `npm test` (règles et rooms côté serveur), `npm run typechec
 | --- | --- | --- |
 | Pierre | lourde, dure à éjecter | **Séisme** : plonge vers le sol, onde de choc autour |
 | Feuille | légère, flotte, triple saut | **Tornade** : projectile qui traverse l’arène |
-| Ciseaux | rapides | **Coupe-vent** : ruée horizontale qui tranche |
+| Ciseaux | coups les plus rapides | **Coupe-vent** : ruée horizontale qui tranche |
 
-Les réglages (vitesses, poids, puissance des coups, ults) sont dans `shared/fighters.ts` ; les règles du match (manches, vies, ults) dans `shared/rules.ts`.
+Pendant une **ult**, le personnage encaisse les dégâts sans être éjecté, attrapé ni piégé : seul le bouclier de l’adversaire la contre.
+
+Tous les persos courent à la même vitesse. Les réglages (vitesses, poids, puissance des coups, ults) sont dans `shared/fighters.ts` ; les règles du match (manches, vies, ults) dans `shared/rules.ts`.
 
 ## Architecture
 
 ```
 shared/    règles, arène, stats des combattants et contrat des messages Socket.IO
 server/    Node + Express + Socket.IO
-  room.ts    logique d’une room (machine à états, sans réseau, testée)
+  room.ts        logique d’une room (machine à états, sans réseau, testée)
+  tournament.ts  tableau du tournoi : tirage, exemptions, forfaits, enchaînement des matchs (testé)
   index.ts   rooms, connexions, relais du combat
   bot.ts     bot d’entraînement (client Socket.IO avec une physique simplifiée)
 client/    Vite + React + TypeScript

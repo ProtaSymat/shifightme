@@ -31,8 +31,8 @@ export const FIGHTER_STATS: Record<Element, FighterStats> = {
   feuille: {
     width: 56,
     height: 60,
-    runSpeed: 300,
-    groundAccel: 2400,
+    runSpeed: 270,
+    groundAccel: 2600,
     airAccel: 1700,
     jumpSpeed: 640,
     airJumps: 2,
@@ -43,8 +43,8 @@ export const FIGHTER_STATS: Record<Element, FighterStats> = {
   ciseaux: {
     width: 48,
     height: 64,
-    runSpeed: 360,
-    groundAccel: 3200,
+    runSpeed: 270,
+    groundAccel: 2600,
     airAccel: 1500,
     jumpSpeed: 740,
     airJumps: 1,
@@ -70,6 +70,12 @@ export function hitstopMs(damage: number): number {
 
 export const ATTACK_LUNGE = 190
 
+export const CROUCH = {
+  knockback: 0.62,
+  hitstun: 0.7,
+  brake: 2600,
+} as const
+
 export const SHIELD = {
   max: 50,
   drainPerSec: 9,
@@ -78,6 +84,16 @@ export const SHIELD = {
   minToRaise: 8,
   breakStunMs: 2400,
   breakLaunch: 640,
+} as const
+
+export const AIR_DODGE = {
+  durationMs: 340,
+  intangibleFromMs: 20,
+  intangibleToMs: 290,
+  speed: 640,
+  falloff: 1.6,
+  endLagMs: 170,
+  landingMs: 60,
 } as const
 
 export const GRAB = {

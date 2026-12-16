@@ -1,14 +1,18 @@
 import { useEffect, useRef } from 'react'
-import { loadFrames } from './handArt'
+import type { BotLevel } from '../../../../../shared/rules'
+import { Backdrop } from './Backdrop'
+import { loadFrames, robotFrame } from './handArt'
 import {
   NO_FX,
-  PIXEL_H,
+  fitCanvas,
+  ledLevel,
   blendPose,
-  drawBackground,
   drawFx,
   drawHand,
+  drawSpeedLines,
   idlePose,
   layoutFor,
+  paintBackdrop,
   revealFx,
   revealPose,
   type Pose,
@@ -18,14 +22,18 @@ import {
 
 interface Props {
   reveal: Reveal | null
+  bots: Record<Side, BotLevel | null>
 }
 
 const BACK_TO_IDLE_MS = 500
 const SIDES: Side[] = ['me', 'opponent']
 
-export function RpsStage({ reveal }: Props) {
+export function RpsStage({ reveal, bots }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const bgRef = useRef<HTMLDivElement>(null)
   const revealRef = useRef(reveal)
+  const botsRef = useRef(bots)
+  botsRef.current = bots
   const startRef = useRef(0)
 
   useEffect(() => {
@@ -42,14 +50,9 @@ export function RpsStage({ reveal }: Props) {
     let wasRevealing = false
     let raf = 0
 
+    let size = fitCanvas(canvas)
     const resize = () => {
-      const rect = canvas.getBoundingClientRect()
-      const h = PIXEL_H
-      const w = Math.max(1, Math.round((h * rect.width) / Math.max(1, rect.height)))
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w
-        canvas.height = h
-      }
+      size = fitCanvas(canvas)
     }
     const observer = new ResizeObserver(resize)
     observer.observe(canvas)
@@ -62,7 +65,7 @@ export function RpsStage({ reveal }: Props) {
         from = { ...last }
         wasRevealing = !!current
       }
-      const layout = layoutFor(canvas.width, canvas.height)
+      const layout = layoutFor(size.w, size.h)
       const fx = current ? revealFx(t) : NO_FX
 
       for (const side of SIDES) {
@@ -80,13 +83,19 @@ export function RpsStage({ reveal }: Props) {
         }
       }
 
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.setTransform(size.scale, 0, 0, size.scale, 0, 0)
       ctx.imageSmoothingEnabled = true
       ctx.imageSmoothingQuality = 'high'
       ctx.translate(fx.shakeX, fx.shakeY)
-      drawBackground(ctx, layout, fx, current?.outcome ?? null)
+      drawSpeedLines(ctx, layout, fx)
+      paintBackdrop(bgRef.current, fx, current?.outcome ?? null)
       const order = current?.outcome === 'win' ? (['opponent', 'me'] as const) : SIDES
-      for (const side of order) drawHand(ctx, frames[last[side].frame], layout, side, last[side])
+      for (const side of order) {
+        const level = botsRef.current[side]
+        const name = last[side].frame
+        const img = (level && robotFrame(name)) || frames[name]
+        drawHand(ctx, img, layout, side, last[side], level === 'expert' ? ledLevel(now) : null)
+      }
       drawFx(ctx, layout, fx)
 
       raf = requestAnimationFrame(frame)
@@ -98,5 +107,10 @@ export function RpsStage({ reveal }: Props) {
     }
   }, [])
 
-  return <canvas ref={ref} className="rps-canvas" aria-hidden />
+  return (
+    <>
+      <Backdrop ref={bgRef} />
+      <canvas ref={ref} className="rps-canvas" aria-hidden />
+    </>
+  )
 }

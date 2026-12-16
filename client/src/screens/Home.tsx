@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
+import type { RoomMode } from '../../../shared/protocol'
 import { Logo } from '../components/Logo'
 import './screens.css'
 
 interface Props {
   connected: boolean
   error: string | null
-  onCreate: (name: string) => void
+  onCreate: (name: string, mode: RoomMode) => void
   onJoin: (code: string, name: string) => void
 }
 
@@ -45,16 +46,28 @@ export function Home({ connected, error, onCreate, onJoin }: Props) {
           </label>
 
           <div className="home-actions">
-            <button
-              className="btn btn-yellow"
-              disabled={!connected}
-              onClick={() => {
-                rememberName()
-                onCreate(name)
-              }}
-            >
-              Créer une salle
-            </button>
+            <div className="create-col">
+              <button
+                className="btn btn-yellow"
+                disabled={!connected}
+                onClick={() => {
+                  rememberName()
+                  onCreate(name, 'duel')
+                }}
+              >
+                Créer une salle
+              </button>
+              <button
+                className="btn btn-pink btn-small"
+                disabled={!connected}
+                onClick={() => {
+                  rememberName()
+                  onCreate(name, 'tournament')
+                }}
+              >
+                Créer un tournoi (3 à 8)
+              </button>
+            </div>
 
             <span className="home-or">ou</span>
 
